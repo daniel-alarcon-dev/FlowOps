@@ -4,6 +4,7 @@ import { useStore } from '@/lib/store';
 import { isUnit, UNITS } from '@shared/access';
 import type { Ingredient, Inventory, MenuItem } from '@shared/schema';
 import { useMenu, useCreateMenuItem, useUpdateMenuItem, useDeleteMenuItem, useAddIngredient, useUpdateIngredient, useDeleteIngredient, useInventory } from '@/lib/hooks';
+import { ListState } from '@/components/ListState';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2, ChevronDown, Utensils, Edit2, Folder, ChevronLeft, FolderPlus } from 'lucide-react';
@@ -17,7 +18,7 @@ import { useToast } from "@/hooks/use-toast"; // Importar Toast
 export default function Menu() {
   const { currentUser } = useStore();
   const { toast } = useToast();
-  const { data: menu = [] } = useMenu();
+  const { data: menu = [], isLoading, isError, refetch } = useMenu();
   const { data: inventory = [] } = useInventory();
 
   // --- LÓGICA DE CARPETAS ---
@@ -212,7 +213,17 @@ export default function Menu() {
               <Folder className="w-4 h-4" /> <span>Select a category to view dishes</span>
            </div>
         )}
+      </div>
 
+      <ListState
+        isLoading={isLoading}
+        isError={isError}
+        isEmpty={(!currentFolder && menu.length === 0 && !canManageMenu) || (currentFolder !== null && displayedItems.length === 0)}
+        emptyLabel="No dishes here yet."
+        errorLabel="Menu could not be loaded."
+        onRetry={() => { void refetch(); }}
+      >
+      <div className="mb-6">
         {!currentFolder && (
           <div className="grid grid-cols-2 gap-3 mb-6">
             {folders.map((folderName, idx) => (
@@ -286,6 +297,7 @@ export default function Menu() {
           </motion.div>
         ))}
       </div>
+      </ListState>
 
       {/* --- MODALES --- */}
       

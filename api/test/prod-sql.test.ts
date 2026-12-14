@@ -35,16 +35,27 @@ describe("production SQL", () => {
     expect(sql).toContain("MAINTENANCE");
     expect(sql).toContain(files[2]?.hash);
     expect(sql).toContain(String(files[2]?.createdAt));
-    expect(sql.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(2);
+    expect(sql).toContain("-- 0003_f1_list_indexes");
+    expect(sql).toContain("timeline_events_establishment_timestamp_idx");
+    expect(sql).toContain(files[3]?.hash);
+    expect(sql).toContain(String(files[3]?.createdAt));
+    expect(sql.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(3);
     expect(sql).not.toContain('CREATE TABLE "users"');
 
-    const onlyStatus = renderProdSql(["--after", "0001_f1_access"]);
-    expect(onlyStatus).toContain("OPERATIONAL");
-    expect(onlyStatus).not.toContain('ADD COLUMN "location"');
-    expect(onlyStatus.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(1);
+    const afterAccess = renderProdSql(["--after", "0001_f1_access"]);
+    expect(afterAccess).toContain("OPERATIONAL");
+    expect(afterAccess).toContain("notifications_recipient_id_idx");
+    expect(afterAccess).not.toContain('ADD COLUMN "location"');
+    expect(afterAccess.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(2);
 
-    const none = renderProdSql(["--after", "0002_equipment_status"]);
-    expect(none).toContain("No migrations after 0002_equipment_status");
+    const onlyIndexes = renderProdSql(["--after", "0002_equipment_status"]);
+    expect(onlyIndexes).toContain("task_completions_task_id_idx");
+    expect(onlyIndexes).toContain("ingredients_menu_item_id_idx");
+    expect(onlyIndexes).not.toContain("OPERATIONAL");
+    expect(onlyIndexes.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(1);
+
+    const none = renderProdSql(["--after", "0003_f1_list_indexes"]);
+    expect(none).toContain("No migrations after 0003_f1_list_indexes");
     expect(none).not.toContain("INSERT INTO");
   });
 

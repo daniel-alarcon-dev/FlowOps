@@ -16,7 +16,7 @@ import {
   inventoryLogs,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, count } from "drizzle-orm";
 
 export interface IStorage {
   // User Management
@@ -59,7 +59,6 @@ export interface IStorage {
   deleteWeeklyTask(id: string): Promise<void>;
   
   // Task Completions
-  getTaskCompletions(taskId: string): Promise<TaskCompletion[]>;
   createTaskCompletion(completion: InsertTaskCompletion): Promise<TaskCompletion>;
   
   // Chat
@@ -68,8 +67,6 @@ export interface IStorage {
   createChatMessage(message: InsertChatMessage): Promise<ChatMessage>;
   
   // Timeline
-  getTimelineEventsByEstablishment(establishment: string): Promise<TimelineEvent[]>;
-  getAllTimelineEvents(): Promise<TimelineEvent[]>;
   createTimelineEvent(event: InsertTimelineEvent): Promise<TimelineEvent>;
   
   // Menu
@@ -86,7 +83,6 @@ export interface IStorage {
   deleteIngredient(id: string): Promise<void>;
   
   // Notifications
-  getNotificationsByRecipient(recipientId: string): Promise<Notification[]>;
   getUnreadNotificationCount(recipientId: string): Promise<number>;
   createNotification(notification: InsertNotification): Promise<Notification>;
   markNotificationAsRead(id: string, recipientId: string): Promise<Notification | undefined>;
@@ -94,8 +90,6 @@ export interface IStorage {
   getSystemAdmins(): Promise<User[]>;
 
   // Inventory Logs
-  getAllInventoryLogs(): Promise<InventoryLog[]>;
-  getInventoryLogsByEstablishment(establishment: string): Promise<InventoryLog[]>;
   createInventoryLog(log: InsertInventoryLog): Promise<InventoryLog>;
 }
 
@@ -245,12 +239,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ===== TASK COMPLETIONS =====
-  async getTaskCompletions(taskId: string): Promise<TaskCompletion[]> {
-    return await db.select().from(taskCompletions)
-      .where(eq(taskCompletions.taskId, taskId))
-      .orderBy(desc(taskCompletions.completedAt));
-  }
-
   async createTaskCompletion(completion: InsertTaskCompletion): Promise<TaskCompletion> {
     const [created] = await db.insert(taskCompletions).values(completion).returning();
     return created;
@@ -273,17 +261,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ===== TIMELINE =====
-  async getTimelineEventsByEstablishment(establishment: string): Promise<TimelineEvent[]> {
-    return await db.select().from(timelineEvents)
-      .where(eq(timelineEvents.establishment, establishment))
-      .orderBy(desc(timelineEvents.timestamp))
-      .limit(100);
-  }
-
-  async getAllTimelineEvents(): Promise<TimelineEvent[]> {
-    return await db.select().from(timelineEvents).orderBy(desc(timelineEvents.timestamp)).limit(100);
-  }
-
   async createTimelineEvent(event: InsertTimelineEvent): Promise<TimelineEvent> {
     const [created] = await db.insert(timelineEvents).values(event).returning();
     return created;
@@ -332,19 +309,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ===== NOTIFICATIONS =====
-  async getNotificationsByRecipient(recipientId: string): Promise<Notification[]> {
-    return await db.select().from(notifications)
-      .where(eq(notifications.recipientId, recipientId))
-      .orderBy(desc(notifications.createdAt));
-  }
-
   async getUnreadNotificationCount(recipientId: string): Promise<number> {
-    const result = await db.select().from(notifications)
+    const [row] = await db.select({ value: count() }).from(notifications)
       .where(and(
         eq(notifications.recipientId, recipientId),
         eq(notifications.isRead, false)
       ));
-    return result.length;
+    return Number(row?.value ?? 0);
   }
 
   async createNotification(notification: InsertNotification): Promise<Notification> {
@@ -371,19 +342,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ===== INVENTORY LOGS =====
-  async getAllInventoryLogs(): Promise<InventoryLog[]> {
-    return await db.select().from(inventoryLogs)
-      .orderBy(desc(inventoryLogs.date))
-      .limit(100);
-  }
-
-  async getInventoryLogsByEstablishment(establishment: string): Promise<InventoryLog[]> {
-    return await db.select().from(inventoryLogs)
-      .where(eq(inventoryLogs.establishment, establishment))
-      .orderBy(desc(inventoryLogs.date))
-      .limit(100);
-  }
-
   async createInventoryLog(log: InsertInventoryLog): Promise<InventoryLog> {
     const [created] = await db.insert(inventoryLogs).values(log).returning();
     return created;

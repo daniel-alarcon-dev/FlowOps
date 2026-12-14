@@ -74,14 +74,6 @@ const inventoryFields = {
 export const createInventorySchema = z.object({ ...inventoryFields, ...establishmentOverride }).strict();
 export const inventoryPatchSchema = patchSchema(inventoryFields);
 
-export const inventoryLogSchema = z.object({
-  itemName: name,
-  change: z.number().min(-maxQuantity).max(maxQuantity),
-  reason: requiredText(120),
-  inventoryItemId: referenceId.nullable().optional(),
-  ...establishmentOverride,
-}).strict();
-
 const equipmentFields = {
   name,
   category: optionalText(80),
@@ -125,14 +117,6 @@ export const taskCompletionSchema = z.object({ photo: photoDataUrl }).strict();
 export const createChatMessageSchema = z.object({
   text: requiredText(2_000),
   type: z.enum(["text", "action"]).optional(),
-  ...establishmentOverride,
-}).strict();
-
-export const createTimelineEventSchema = z.object({
-  text: requiredText(500),
-  type: z.enum(["alert", "info", "success", "warning"]),
-  comment: notes,
-  photo: photoDataUrl.nullable().optional(),
   ...establishmentOverride,
 }).strict();
 

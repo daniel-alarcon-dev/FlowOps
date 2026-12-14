@@ -3,6 +3,7 @@ import Layout from '@/components/Layout';
 import { useStore, type UserRole, type User } from '@/lib/store';
 import { assignableRoles, canEditUserProfile, canEditUserRoles, ESTABLISHMENTS, hasLowerRank, isGlobalUser, type Establishment } from '@shared/access';
 import { useUsers, usePendingUsers, useApproveUser, useRejectUser, useUpdateUser, useRemoveUser, useCreateUser } from '@/lib/hooks';
+import { ListState } from '@/components/ListState';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trash2, Edit2, Shield, User as UserIcon, ShieldCheck, Clock, UserPlus, Building, Mail, Phone, AlertTriangle, UserX, KeyRound } from 'lucide-react';
@@ -19,8 +20,8 @@ export default function Employees() {
   const canAssignRole = canEditUserRoles(currentUser ?? undefined);
   const isGlobal = isGlobalUser(currentUser ?? undefined);
   const isSystemAdmin = currentUser?.isSystemAdmin === true;
-  const { data: allUsers = [] } = useUsers();
-  const { data: pendingUsers = [] } = usePendingUsers(canApprove);
+  const { data: allUsers = [], isLoading: usersLoading, isError: usersError, refetch: refetchUsers } = useUsers();
+  const { data: pendingUsers = [], isLoading: pendingLoading, isError: pendingError, refetch: refetchPending } = usePendingUsers(canApprove);
   const approveMutation = useApproveUser();
   const rejectMutation = useRejectUser();
   const updateMutation = useUpdateUser();
@@ -52,6 +53,7 @@ export default function Employees() {
   const [newUserEstablishment, setNewUserEstablishment] = useState<Establishment | "">("");
 
   const activeUsers = allUsers.filter((user) => user.status === "active");
+  const showingPending = canApprove && activeTab === "pending";
   const canEditSelected = selectedUser && currentUser && selectedUser.id !== currentUser.id
     && canEditUserProfile(currentUser, selectedUser);
   const canDeleteSelected = canEditSelected && canAssignRole
@@ -141,6 +143,14 @@ export default function Employees() {
         </div>
       )}
 
+      <ListState
+        isLoading={showingPending ? pendingLoading : usersLoading}
+        isError={showingPending ? pendingError : usersError}
+        isEmpty={showingPending ? pendingUsers.length === 0 : activeUsers.length === 0}
+        emptyLabel={showingPending ? "No pending approvals." : "No employees yet."}
+        errorLabel="Employees could not be loaded."
+        onRetry={() => { void (showingPending ? refetchPending() : refetchUsers()); }}
+      >
       <div className="space-y-3">
         {activeTab === 'active' || !canApprove ? (
           activeUsers.map((user: User, idx: number) => (
@@ -192,10 +202,6 @@ export default function Employees() {
             </motion.div>
           ))
         ) : (
-          // PENDING APPROVALS VIEW
-          pendingUsers.length === 0 ? (
-            <div className="text-center py-10 text-muted-foreground">No pending approvals.</div>
-          ) : (
            pendingUsers.map((user: User, idx: number) => (
               <motion.div
                 key={user.id}
@@ -237,9 +243,9 @@ export default function Employees() {
                 </div>
               </motion.div>
             ))
-          )
         )}
       </div>
+      </ListState>
 
       {/* Edit User Dialog */}
       <Dialog open={!!editingUser} onOpenChange={() => setEditingUser(null)}>

@@ -83,7 +83,9 @@ export const checklistItems = pgTable("checklist_items", {
   completedBy: text("completed_by"),
   assignedTo: text("assigned_to"),
   notes: text("notes"),
-});
+}, (table) => ({
+  establishmentCompletedIdx: index("checklist_items_establishment_completed_at_idx").on(table.establishment, table.completedAt),
+}));
 
 export type InsertChecklistItem = typeof checklistItems.$inferInsert;
 export type ChecklistItem = typeof checklistItems.$inferSelect;
@@ -97,7 +99,9 @@ export const weeklyTasks = pgTable("weekly_tasks", {
   completed: boolean("completed").notNull().default(false),
   completedAt: timestamp("completed_at"),
   notes: text("notes"),
-});
+}, (table) => ({
+  establishmentCompletedIdx: index("weekly_tasks_establishment_completed_at_idx").on(table.establishment, table.completedAt),
+}));
 
 export type InsertWeeklyTask = typeof weeklyTasks.$inferInsert;
 export type WeeklyTask = typeof weeklyTasks.$inferSelect;
@@ -109,7 +113,9 @@ export const taskCompletions = pgTable("task_completions", {
   completedAt: timestamp("completed_at").defaultNow().notNull(),
   completedBy: text("completed_by").notNull(),
   photo: text("photo").notNull(),
-});
+}, (table) => ({
+  taskIdx: index("task_completions_task_id_idx").on(table.taskId),
+}));
 
 export type InsertTaskCompletion = typeof taskCompletions.$inferInsert;
 export type TaskCompletion = typeof taskCompletions.$inferSelect;
@@ -123,7 +129,9 @@ export const chatMessages = pgTable("chat_messages", {
   senderRole: text("sender_role").notNull(),
   timestamp: timestamp("timestamp").defaultNow().notNull(),
   type: text("type").notNull().default('text'), // 'text' | 'action'
-});
+}, (table) => ({
+  establishmentTimestampIdx: index("chat_messages_establishment_timestamp_idx").on(table.establishment, table.timestamp),
+}));
 
 export type InsertChatMessage = typeof chatMessages.$inferInsert;
 export type ChatMessage = typeof chatMessages.$inferSelect;
@@ -139,7 +147,9 @@ export const timelineEvents = pgTable("timeline_events", {
   type: text("type").notNull(), // 'alert' | 'info' | 'success' | 'warning'
   comment: text("comment"),
   photo: text("photo"),
-});
+}, (table) => ({
+  establishmentTimestampIdx: index("timeline_events_establishment_timestamp_idx").on(table.establishment, table.timestamp),
+}));
 
 export type InsertTimelineEvent = typeof timelineEvents.$inferInsert;
 export type TimelineEvent = typeof timelineEvents.$inferSelect;
@@ -168,7 +178,9 @@ export const ingredients = pgTable("ingredients", {
   quantity: real("quantity").notNull(),
   unit: text("unit").notNull(), 
   notes: text("notes"),
-});
+}, (table) => ({
+  menuItemIdx: index("ingredients_menu_item_id_idx").on(table.menuItemId),
+}));
 
 export type InsertIngredient = typeof ingredients.$inferInsert;
 export type Ingredient = typeof ingredients.$inferSelect;
@@ -185,7 +197,9 @@ export const notifications = pgTable("notifications", {
   relatedUserId: varchar("related_user_id"),
   isRead: boolean("is_read").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  recipientIdx: index("notifications_recipient_id_idx").on(table.recipientId),
+}));
 
 export type InsertNotification = typeof notifications.$inferInsert;
 export type Notification = typeof notifications.$inferSelect;

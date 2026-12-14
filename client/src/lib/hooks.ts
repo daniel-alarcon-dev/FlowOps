@@ -1,9 +1,30 @@
 import type { z } from "zod";
-import type { inventoryLogSchema, saleRequestSchema } from "@shared/requests";
-import type { ChatMessage, InventoryLog } from "@shared/schema";
+import type { saleRequestSchema } from "@shared/requests";
+import type { ChatMessage } from "@shared/schema";
 import type { UserRole } from "@shared/access";
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from './api';
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api, LIST_PAGE_SIZE } from './api';
+
+export interface SalesDailyTotal {
+  date: string;
+  quantity: number;
+}
+
+export interface SalesDailyItem extends SalesDailyTotal {
+  menuItemId: string | null;
+}
+
+export interface SalesReport {
+  sales: Array<{
+    id: string;
+    menuItemId: string | null;
+    quantitySold: number;
+    date: string;
+    establishment: string;
+  }>;
+  daily: SalesDailyTotal[];
+  dailyByItem: SalesDailyItem[];
+}
 
 export function useCurrentUser() {
   return useQuery({
@@ -91,6 +112,7 @@ export function useCreateInventory() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       queryClient.invalidateQueries({ queryKey: ['timeline'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-logs'] });
     },
   });
 }
@@ -103,6 +125,7 @@ export function useUpdateInventory() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       queryClient.invalidateQueries({ queryKey: ['timeline'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-logs'] });
     },
   });
 }
@@ -113,6 +136,8 @@ export function useDeleteInventory() {
     mutationFn: (id: string) => api.inventory.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      queryClient.invalidateQueries({ queryKey: ['timeline'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-logs'] });
     },
   });
 }
@@ -153,6 +178,7 @@ export function useDeleteEquipment() {
     mutationFn: (id: string) => api.equipment.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['equipment'] });
+      queryClient.invalidateQueries({ queryKey: ['timeline'] });
     },
   });
 }
@@ -279,19 +305,12 @@ export function useSendMessage() {
 }
 
 export function useTimeline() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ['timeline'],
-    queryFn: api.timeline.getAll,
-  });
-}
-
-export function useCreateTimelineEvent() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: api.timeline.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['timeline'] });
-    },
+    queryFn: ({ pageParam }) => api.timeline.getPage(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.length === LIST_PAGE_SIZE ? lastPage[lastPage.length - 1]?.id : undefined,
   });
 }
 
@@ -330,6 +349,7 @@ export function useDeleteMenuItem() {
     mutationFn: (id: string) => api.menu.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['menu'] });
+      queryClient.invalidateQueries({ queryKey: ['timeline'] });
     },
   });
 }
@@ -415,13 +435,13 @@ export function useCreateUser() {
 }
 
 export function useSales() {
-  return useQuery({
+  return useQuery<SalesReport>({
     queryKey: ['sales'],
     queryFn: async () => {
       const res = await fetch('/api/sales', { credentials: 'include' });
       if (res.status === 401) window.dispatchEvent(new Event("flowops:unauthorized"));
       if (!res.ok) throw new Error('Failed to fetch sales');
-      return res.json();
+      return res.json() as Promise<SalesReport>;
     }
   });
 }
@@ -444,38 +464,18 @@ export function useCreateSale() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sales'] });
-      // ¡Importante! Refrescamos el inventario para ver que bajó el stock
-      queryClient.invalidateQueries({ queryKey: ['inventory'] }); 
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-logs'] });
     },
   });
 }
 
 export function useInventoryLogs() {
-  return useQuery<InventoryLog[]>({
+  return useInfiniteQuery({
     queryKey: ['inventory-logs'],
-    queryFn: async () => {
-      const res = await fetch('/api/inventory-logs', { credentials: 'include' });
-      if (res.status === 401) window.dispatchEvent(new Event("flowops:unauthorized"));
-      if (!res.ok) throw new Error('Failed to fetch inventory logs');
-      return res.json();
-    }
-  });
-}
-
-export function useCreateInventoryLog() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (logData: z.input<typeof inventoryLogSchema>) => {
-      const res = await fetch('/api/inventory-logs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(logData)
-      });
-      if (!res.ok) throw new Error('Failed to create log');
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['inventory-logs'] });
-    },
+    queryFn: ({ pageParam }) => api.inventoryLogs.getPage(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.length === LIST_PAGE_SIZE ? lastPage[lastPage.length - 1]?.id : undefined,
   });
 }

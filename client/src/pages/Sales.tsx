@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useMenu, useCreateSale, useSales, useInventoryLogs } from '@/lib/hooks';
+import { ListState, LoadMore } from '@/components/ListState';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,15 +17,46 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, 
   ComposedChart, Line, Legend 
 } from 'recharts';
-import { format, isSameDay, startOfMonth, endOfMonth, eachDayOfInterval } from 'date-fns';
+import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+
+const SALES_TIME_ZONE = "America/Denver";
+
+function zonedParts(value: Date): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: SALES_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const read = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
+  return { year: read("year"), month: read("month"), day: read("day") };
+}
+
+function denverMonthKeys(anchor = new Date()): string[] {
+  const { year, month } = zonedParts(anchor);
+  const count = new Date(year, month, 0).getDate();
+  const monthText = String(month).padStart(2, "0");
+  return Array.from({ length: count }, (_, index) => `${year}-${monthText}-${String(index + 1).padStart(2, "0")}`);
+}
+
+function denverMonthPrefix(value: string | Date): string {
+  const { year, month } = zonedParts(new Date(value));
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+function calendarDate(isoDay: string): Date {
+  const [year, month, day] = isoDay.split("-").map(Number);
+  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+}
 
 
 export default function Sales() {
-  const { data: menu = [] } = useMenu();
-  const { data: salesData, isLoading: salesLoading, isError: salesError } = useSales();
+  const { data: menu = [], isLoading: menuLoading, isError: menuError, refetch: refetchMenu } = useMenu();
+  const { data: salesData, isLoading: salesLoading, isError: salesError, refetch: refetchSales } = useSales();
   const salesHistory = salesData?.sales ?? [];
-  const { data: inventoryLogs = [] } = useInventoryLogs(); 
+  const logsQuery = useInventoryLogs();
+  const inventoryLogs = logsQuery.data?.pages.flat() ?? []; 
   const createSaleMutation = useCreateSale();
   const { toast } = useToast();
 
@@ -50,61 +82,48 @@ export default function Sales() {
     return menu.filter((item: any) => !item.category);
   }, [menu, currentFolder]);
 
-  // --- FECHAS ---
-  const monthInterval = useMemo(() => {
-    const now = new Date();
-    return eachDayOfInterval({ start: startOfMonth(now), end: endOfMonth(now) });
-  }, []);
+  const monthKeys = useMemo(() => denverMonthKeys(), []);
+  const monthPrefix = monthKeys[0]?.slice(0, 7) ?? "";
 
-  // 3. Ventas Mes Actual
   const currentMonthSalesList = useMemo(() => {
-    const now = new Date();
-    return salesHistory.filter((sale: any) => {
-      const saleDate = new Date(sale.date);
-      return saleDate.getMonth() === now.getMonth() && saleDate.getFullYear() === now.getFullYear();
-    });
-  }, [salesHistory]);
+    return salesHistory.filter((sale) => denverMonthPrefix(sale.date) === monthPrefix);
+  }, [salesHistory, monthPrefix]);
 
-  // 4. Gráfico General
   const generalChartData = useMemo(() => {
-    return monthInterval.map(date => {
-        const totalSalesForDay = currentMonthSalesList
-            .filter((s: any) => isSameDay(new Date(s.date), date))
-            .reduce((acc: number, curr: any) => acc + curr.quantitySold, 0);
-
-        return {
-            date: format(date, 'd'),
-            fullDate: format(date, 'MMM d'),
-            sales: totalSalesForDay
-        };
+    const byDay = new Map((salesData?.daily ?? []).map((row) => [row.date, row.quantity]));
+    return monthKeys.map((key) => {
+      const label = calendarDate(key);
+      return {
+        date: format(label, "d"),
+        fullDate: format(label, "MMM d"),
+        sales: byDay.get(key) ?? 0,
+      };
     });
-  }, [monthInterval, currentMonthSalesList]);
+  }, [monthKeys, salesData]);
 
-  // 5. Gráfico Plato
-  const selectedDish = useMemo(() => menu.find((m: any) => m.id === selectedDishId), [menu, selectedDishId]);
+  const selectedDish = useMemo(() => menu.find((item) => item.id === selectedDishId), [menu, selectedDishId]);
 
   const itemAnalysisData = useMemo(() => {
     if (!selectedDish) return [];
-    const dishSales = salesHistory.filter((s: any) => s.menuItemId === selectedDishId);
-    
-    return monthInterval.map(date => {
-        const dailyQty = dishSales
-            .filter((s: any) => isSameDay(new Date(s.date), date))
-            .reduce((acc: number, curr: any) => acc + curr.quantitySold, 0);
-
-        const dataPoint: any = {
-            date: format(date, 'd'),
-            fullDate: format(date, 'MMM d'),
-            Sales: dailyQty
-        };
-        if (selectedDish.ingredients) {
-            selectedDish.ingredients.forEach((ing: any) => {
-                dataPoint[ing.name] = dailyQty * ing.quantity; 
-            });
-        }
-        return dataPoint;
+    const byDay = new Map(
+      (salesData?.dailyByItem ?? [])
+        .filter((row) => row.menuItemId === selectedDishId)
+        .map((row) => [row.date, row.quantity]),
+    );
+    return monthKeys.map((key) => {
+      const label = calendarDate(key);
+      const dailyQty = byDay.get(key) ?? 0;
+      const dataPoint: Record<string, string | number> = {
+        date: format(label, "d"),
+        fullDate: format(label, "MMM d"),
+        Sales: dailyQty,
+      };
+      for (const ingredient of selectedDish.ingredients) {
+        dataPoint[ingredient.name] = dailyQty * ingredient.quantity;
+      }
+      return dataPoint;
     });
-  }, [selectedDish, salesHistory, selectedDishId, monthInterval]);
+  }, [selectedDish, salesData, selectedDishId, monthKeys]);
 
   const LINE_COLORS = ["#FF6B6B", "#4ECDC4", "#FFE66D", "#A855F7", "#FF9F43"];
 
@@ -112,23 +131,28 @@ export default function Sales() {
   const updateQty = (id: string, delta: number) => setQuantities(prev => ({ ...prev, [id]: Math.max(0, (prev[id] || 0) + delta) }));
   const handleInputChange = (id: string, val: string) => setQuantities(prev => ({ ...prev, [id]: parseInt(val) || 0 }));
   const getDishName = (id: string) => menu.find((m: any) => m.id === id)?.name || 'Unknown';
-  const formatTime = (dateString: string) => new Date(dateString).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const formatTime = (dateString: string | Date) => new Date(dateString).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   const downloadPDF = () => {
     const doc = new jsPDF();
     doc.setFontSize(18); doc.text("Transaction Report", 14, 22);
     
     if(historyTab === 'sales') {
+        const monthTotal = (salesData?.daily ?? [])
+          .filter((row) => row.date.startsWith(monthPrefix))
+          .reduce((sum, row) => sum + row.quantity, 0);
         doc.text("Type: Menu Sales", 14, 30);
-        const tableData = currentMonthSalesList.map((sale: any) => [formatTime(sale.date), getDishName(sale.menuItemId), sale.quantitySold]);
-        autoTable(doc, { head: [['Date', 'Menu Item', 'Qty Sold']], body: tableData, startY: 40 });
+        doc.setFontSize(12);
+        doc.text(`Month total: ${monthTotal}`, 14, 38);
+        const tableData = currentMonthSalesList.map((sale) => [formatTime(sale.date), getDishName(sale.menuItemId ?? ""), sale.quantitySold]);
+        autoTable(doc, { head: [['Date', 'Menu Item', 'Qty Sold']], body: tableData, startY: 46 });
     } else {
         doc.text("Type: Inventory Log", 14, 30);
         // Aquí ajustamos las cabeceras para que sean sobre INVENTARIO
         const tableData = inventoryLogs.map((log: any) => [formatTime(log.date), log.itemName, log.change > 0 ? `+${log.change}` : log.change, log.reason, log.user]);
         autoTable(doc, { head: [['Date', 'Stock Item', 'Adjustment', 'Reason', 'User']], body: tableData, startY: 40 });
     }
-    doc.save(`Report_${format(new Date(), 'yyyy-MM')}.pdf`);
+    doc.save(`Report_${monthPrefix}.pdf`);
   };
 
   const handleSubmit = async () => {
@@ -149,18 +173,12 @@ export default function Sales() {
   return (
     <Layout title="Sales & Analytics" showBack={true}>
       <div className="space-y-8 pb-24">
-        {salesLoading && <p className="text-sm text-muted-foreground">Loading sales...</p>}
-        {salesError && <p className="text-sm text-red-400">Sales could not be loaded.</p>}
-        {!salesLoading && !salesError && salesHistory.length === 0 && (
-          <p className="text-sm text-muted-foreground">No sales in this range.</p>
-        )}
-        
         {/* === SECTION 1: DISH PERFORMANCE === */}
         <section className="bg-black/20 rounded-[24px] border border-white/5 overflow-hidden">
             <div className="p-5 border-b border-white/5 flex flex-col gap-4">
                 <div className="flex items-center gap-2">
                     <div className="p-2 bg-purple-500/10 rounded-lg text-purple-400"><LineChart className="w-5 h-5" /></div>
-                    <div><h3 className="font-bold text-white">Dish Performance</h3><p className="text-xs text-muted-foreground">Sales & Usage for {format(new Date(), 'MMMM')}</p></div>
+                    <div><h3 className="font-bold text-white">Dish Performance</h3><p className="text-xs text-muted-foreground">Sales & Usage for {new Intl.DateTimeFormat("en-US", { timeZone: SALES_TIME_ZONE, month: "long" }).format(new Date())}</p></div>
                 </div>
                 <div className="relative z-20">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -207,6 +225,14 @@ export default function Sales() {
             ) : (
                 <div className="flex items-center gap-2 mb-4 text-muted-foreground text-sm"><Folder className="w-4 h-4" /> <span>Browse Menu</span></div>
             )}
+            <ListState
+              isLoading={menuLoading}
+              isError={menuError}
+              isEmpty={menu.length === 0 || (currentFolder !== null && displayedItems.length === 0)}
+              emptyLabel="No menu items yet."
+              errorLabel="Menu could not be loaded."
+              onRetry={() => { void refetchMenu(); }}
+            >
             {!currentFolder && (
               <div className="grid grid-cols-2 gap-3 mb-6">
                 {folders.map((folderName, idx) => (
@@ -231,6 +257,7 @@ export default function Sales() {
                     ))}
                 </div>
             )}
+            </ListState>
           </div>
           <Button onClick={handleSubmit} className="w-full bg-white text-black font-bold h-14 rounded-2xl shadow-xl text-lg hover:bg-gray-200 active:scale-95 flex items-center justify-center gap-2" disabled={createSaleMutation.isPending || Object.values(quantities).every(q => q === 0)}>
             {createSaleMutation.isPending ? "Processing..." : (<> <Save className="w-5 h-5" /> Save Sales </>)}
@@ -247,7 +274,7 @@ export default function Sales() {
           </div>
 
           {/* Gráfico General (Solo ventas) */}
-          {historyTab === 'sales' && (
+          {historyTab === 'sales' && !salesLoading && !salesError && (
              <div className="bg-black/20 p-4 rounded-2xl border border-white/5 h-[250px]">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={generalChartData}>
@@ -277,6 +304,14 @@ export default function Sales() {
                 </button>
              </div>
 
+             <ListState
+               isLoading={historyTab === "sales" ? salesLoading : logsQuery.isLoading}
+               isError={historyTab === "sales" ? salesError : logsQuery.isError}
+               isEmpty={historyTab === "sales" ? currentMonthSalesList.length === 0 : inventoryLogs.length === 0}
+               emptyLabel={historyTab === "sales" ? "No sales yet." : "No inventory logs yet."}
+               errorLabel={historyTab === "sales" ? "Sales could not be loaded." : "Inventory logs could not be loaded."}
+               onRetry={() => { void (historyTab === "sales" ? refetchSales() : logsQuery.refetch()); }}
+             >
              <div className="bg-black/20 rounded-xl border border-white/5 overflow-hidden min-h-[300px]">
                 <div className="max-h-[400px] overflow-y-auto">
                     <table className="w-full text-sm text-left">
@@ -284,23 +319,20 @@ export default function Sales() {
                         {historyTab === 'sales' ? (
                             <tr><th className="px-4 py-3">Time</th><th className="px-4 py-3">Menu Item</th><th className="px-4 py-3 text-right">Sold</th></tr>
                         ) : (
-                            // CABECERA CORREGIDA PARA INVENTARIO
                             <tr><th className="px-4 py-3">Time</th><th className="px-4 py-3">Stock Item / Reason</th><th className="px-4 py-3 text-right">Adj.</th></tr>
                         )}
                     </thead>
                     <tbody className="divide-y divide-white/5">
                         {historyTab === 'sales' ? (
-                            // LISTA DE VENTAS (MENU ITEMS)
-                            currentMonthSalesList.length > 0 ? currentMonthSalesList.map((sale: any) => (
+                            currentMonthSalesList.map((sale) => (
                                 <tr key={sale.id} className="hover:bg-white/5 transition-colors">
                                     <td className="px-4 py-3 text-white/60 font-mono text-xs">{formatTime(sale.date)}</td>
-                                    <td className="px-4 py-3 font-medium text-white">{getDishName(sale.menuItemId)}</td>
+                                    <td className="px-4 py-3 font-medium text-white">{getDishName(sale.menuItemId ?? "")}</td>
                                     <td className="px-4 py-3 text-right font-bold text-flow-green">+{sale.quantitySold}</td>
                                 </tr>
-                            )) : <tr><td colSpan={3} className="text-center py-8 text-muted-foreground">No sales yet</td></tr>
+                            ))
                         ) : (
-                            // LISTA DE LOGS DE INVENTARIO (INGREDIENTES)
-                            inventoryLogs.length > 0 ? inventoryLogs.map((log: any) => (
+                            inventoryLogs.map((log) => (
                                 <tr key={log.id} className="hover:bg-white/5 transition-colors">
                                     <td className="px-4 py-3 text-white/60 font-mono text-xs w-32">{formatTime(log.date)}</td>
                                     <td className="px-4 py-3">
@@ -314,12 +346,20 @@ export default function Sales() {
                                         {log.change > 0 ? `+${log.change}` : log.change}
                                     </td>
                                 </tr>
-                            )) : <tr><td colSpan={3} className="text-center py-8 text-muted-foreground">No inventory logs available</td></tr>
+                            ))
                         )}
                     </tbody>
                     </table>
                 </div>
              </div>
+             </ListState>
+             {historyTab === "inventory" && (
+               <LoadMore
+                 hidden={!logsQuery.hasNextPage}
+                 pending={logsQuery.isFetchingNextPage}
+                 onClick={() => { void logsQuery.fetchNextPage(); }}
+               />
+             )}
           </div>
         </section>
       </div>
