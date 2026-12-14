@@ -19,7 +19,6 @@ import {
   insertChatMessageSchema,
   insertTimelineEventSchema,
   insertMenuItemSchema,
-  insertIngredientSchema,
   sales,              
   insertSaleSchema,
   insertInventoryLogSchema,
@@ -89,6 +88,92 @@ function canReviewUser(actor: SessionUser, target: { role: string; establishment
   if (isSystemAdminUser(actor)) return true;
   return hasLowerRank(actor.role, target.role);
 }
+
+interface EstablishmentResource {
+  establishment: string;
+}
+
+async function requireResourceInScope(
+  actor: SessionUser,
+  lookup: PromiseLike<EstablishmentResource[]>,
+  notFoundMessage: string,
+): Promise<EstablishmentResource> {
+  const [resource] = await lookup;
+  if (!resource || !canAccessEstablishment(actor, resource.establishment)) {
+    throw Object.assign(new Error(notFoundMessage), { status: 404 });
+  }
+  return resource;
+}
+
+function loadEstablishmentResource(
+  actor: SessionUser,
+  table: typeof equipment | typeof checklistItems | typeof weeklyTasks | typeof menuItems,
+  id: string,
+  notFoundMessage: string,
+): Promise<EstablishmentResource> {
+  const lookup = db.select({ establishment: table.establishment })
+    .from(table)
+    .where(eq(table.id, id))
+    .limit(1);
+  return requireResourceInScope(actor, lookup, notFoundMessage);
+}
+
+function loadIngredientResource(actor: SessionUser, id: string): Promise<EstablishmentResource> {
+  const lookup = db.select({ establishment: menuItems.establishment })
+    .from(ingredients)
+    .innerJoin(menuItems, eq(ingredients.menuItemId, menuItems.id))
+    .where(eq(ingredients.id, id))
+    .limit(1);
+  return requireResourceInScope(actor, lookup, "Ingredient not found");
+}
+
+async function isLocalInventoryReference(
+  id: string | null | undefined,
+  establishment: string,
+): Promise<boolean> {
+  if (id == null) return true;
+  const [item] = await db.select({ id: inventory.id }).from(inventory)
+    .where(and(eq(inventory.id, id), eq(inventory.establishment, establishment)))
+    .limit(1);
+  return item !== undefined;
+}
+
+const completionDateSchema = z.string().datetime({ offset: true })
+  .transform((value) => new Date(value))
+  .nullable();
+
+function hasUpdates(updates: object): boolean {
+  return Object.keys(updates).length > 0;
+}
+
+const checklistPatchSchema = z.object({
+  text: z.string(),
+  listType: z.string(),
+  completed: z.boolean(),
+  completedAt: completionDateSchema,
+  completedBy: z.string().nullable(),
+  assignedTo: z.string().nullable(),
+  notes: z.string().nullable(),
+}).partial().strict().refine(hasUpdates, "At least one field is required");
+
+const taskPatchSchema = z.object({
+  text: z.string(),
+  assignedTo: z.string(),
+  completed: z.boolean(),
+  completedAt: completionDateSchema,
+  notes: z.string().nullable(),
+}).partial().strict().refine(hasUpdates, "At least one field is required");
+
+const ingredientInputSchema = z.object({
+  name: z.string(),
+  quantity: z.number().finite(),
+  unit: z.string(),
+  inventoryItemId: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+});
+
+const ingredientPatchSchema = ingredientInputSchema.partial().strict()
+  .refine(hasUpdates, "At least one field is required");
 
 function toVisibleUser(user: User, actor: SessionUser) {
   const publicUser = toPublicUser(user);
@@ -538,10 +623,12 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== INVENTORY LOGS ====================
   app.get("/api/inventory-logs", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    
-    // Solo mostramos los logs del establecimiento del usuario
-    const logs = await storage.getInventoryLogsByEstablishment(req.session.user.establishment);
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+
+    const logs = isGlobalUser(actor)
+      ? await storage.getAllInventoryLogs()
+      : await storage.getInventoryLogsByEstablishment(actor.establishment);
     res.json(logs);
   });
 
@@ -555,7 +642,10 @@ export async function registerRoutes(app: Express): Promise<void> {
         user: req.session.user.name,
         establishment: req.session.user.establishment,
       });
-      
+      if (!(await isLocalInventoryReference(logData.inventoryItemId, logData.establishment))) {
+        return res.status(404).json({ message: "Inventory item not found" });
+      }
+
       const log = await storage.createInventoryLog(logData);
       res.status(201).json(log);
     } catch (error) {
@@ -605,12 +695,11 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
   
   app.patch("/api/equipment/:id", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const equipmentId = routeParam(req, "id");
-    const [existingEquipment] = await db.select().from(equipment).where(eq(equipment.id, equipmentId)).limit(1);
-    if (!existingEquipment || !canAccessEstablishment(req.session.user, existingEquipment.establishment)) {
-      return res.status(404).json({ message: "Item not found" });
-    }
+    await loadEstablishmentResource(actor, equipment, equipmentId, "Item not found");
+
     const equipmentUpdates = z.object({
       name: z.string().trim().min(1).max(120).optional(),
       category: z.string().trim().max(80).nullable().optional(),
@@ -621,43 +710,30 @@ export async function registerRoutes(app: Express): Promise<void> {
     }).strict().parse(req.body ?? {});
     const item = await storage.updateEquipmentItem(equipmentId, equipmentUpdates);
     if (!item) return res.status(404).json({ message: "Item not found" });
-    
-    // Log status changes
-    if (req.body.status) {
-      if (req.body.status === 'Broken') {
-        await storage.createTimelineEvent({
-          text: `${item.name} reported BROKEN`,
-          establishment: req.session.user.establishment,
-          author: req.session.user.name,
-          authorRole: req.session.user.role,
-          type: 'alert',
-          comment: req.body.lastIssue
-        });
-      } else if (req.body.status === 'Attention') {
-        await storage.createTimelineEvent({
-          text: `${item.name} needs attention`,
-          establishment: req.session.user.establishment,
-          author: req.session.user.name,
-          authorRole: req.session.user.role,
-          type: 'warning'
-        });
-      } else if (req.body.status === 'Working') {
-        await storage.createTimelineEvent({
-          text: `${item.name} fixed/working`,
-          establishment: req.session.user.establishment,
-          author: req.session.user.name,
-          authorRole: req.session.user.role,
-          type: 'success'
-        });
-      }
+
+    if (equipmentUpdates.status) {
+      const event = {
+        Broken: { text: `${item.name} reported BROKEN`, type: "alert", comment: equipmentUpdates.lastIssue },
+        Attention: { text: `${item.name} needs attention`, type: "warning" },
+        Working: { text: `${item.name} fixed/working`, type: "success" },
+      }[equipmentUpdates.status];
+      await storage.createTimelineEvent({
+        ...event,
+        establishment: item.establishment,
+        author: actor.name,
+        authorRole: actor.role,
+      });
     }
-    
+
     res.json(item);
   });
   
   app.delete("/api/equipment/:id", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    await storage.deleteEquipmentItem(routeParam(req, "id"));
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, equipment, id, "Item not found");
+    await storage.deleteEquipmentItem(id);
     res.json({ message: "Equipment item deleted" });
   });
 
@@ -703,23 +779,26 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
   
   app.patch("/api/checklists/:id", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    const updates = { ...req.body };
-    
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, checklistItems, id, "Item not found");
+    const updates = checklistPatchSchema.parse(req.body);
+
     if (updates.completed === true && !updates.completedBy) {
-      updates.completedBy = req.session.user.name;
+      updates.completedBy = actor.name;
       updates.completedAt = new Date();
     }
-    
-    const item = await storage.updateChecklistItem(routeParam(req, "id"), updates);
+
+    const item = await storage.updateChecklistItem(id, updates);
     if (!item) return res.status(404).json({ message: "Item not found" });
     
     if (updates.completed === true) {
       await storage.createTimelineEvent({
         text: `${item.listType} Checklist: ${item.text} completed`,
-        establishment: req.session.user.establishment,
-        author: req.session.user.name,
-        authorRole: req.session.user.role,
+        establishment: item.establishment,
+        author: actor.name,
+        authorRole: actor.role,
         type: 'success'
       });
     }
@@ -728,8 +807,11 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
   
   app.delete("/api/checklists/:id", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    await storage.deleteChecklistItem(routeParam(req, "id"));
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, checklistItems, id, "Item not found");
+    await storage.deleteChecklistItem(id);
     res.json({ message: "Checklist item deleted" });
   });
 
@@ -791,22 +873,28 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
   
   app.patch("/api/tasks/:id", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    const updates = { ...req.body };
-    
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, weeklyTasks, id, "Task not found");
+    const updates = taskPatchSchema.parse(req.body);
+
     if (updates.completed === true) {
       updates.completedAt = new Date();
     }
-    
-    const task = await storage.updateWeeklyTask(routeParam(req, "id"), updates);
+
+    const task = await storage.updateWeeklyTask(id, updates);
     if (!task) return res.status(404).json({ message: "Task not found" });
     
     res.json(task);
   });
   
   app.delete("/api/tasks/:id", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    await storage.deleteWeeklyTask(routeParam(req, "id"));
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, weeklyTasks, id, "Task not found");
+    await storage.deleteWeeklyTask(id);
     res.json({ message: "Task deleted" });
   });
 
@@ -830,7 +918,7 @@ export async function registerRoutes(app: Express): Promise<void> {
         photo
       });
       
-      const task = await storage.updateWeeklyTask(routeParam(req, "id"), { 
+      const task = await storage.updateWeeklyTask(taskId, {
         completed: true,
         completedAt: new Date()
       });
@@ -838,7 +926,7 @@ export async function registerRoutes(app: Express): Promise<void> {
       if (task) {
         await storage.createTimelineEvent({
           text: `Weekly task completed: ${task.text} by ${req.session.user.name}`,
-          establishment: req.session.user.establishment,
+          establishment: task.establishment,
           author: req.session.user.name,
           authorRole: req.session.user.role,
           type: 'success',
@@ -855,8 +943,11 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
   
   app.get("/api/tasks/:id/completions", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    const completions = await storage.getTaskCompletions(routeParam(req, "id"));
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, weeklyTasks, id, "Task not found");
+    const completions = await storage.getTaskCompletions(id);
     res.json(completions);
   });
 
@@ -977,7 +1068,11 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
   
   app.patch("/api/menu/:id", async (req: Request, res: Response) => {
-    if (!req.session.user || (!isSystemAdminUser(req.session.user) && req.session.user.role !== 'manager')) {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, menuItems, id, "Menu item not found");
+    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
       return res.status(403).json({ message: "Only managers can update menu items" });
     }
     const { name, category } = req.body;
@@ -985,51 +1080,68 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (name) updates.name = name;
     if (category) updates.category = category;
     
-    const item = await storage.updateMenuItem(routeParam(req, "id"), updates);
+    const item = await storage.updateMenuItem(id, updates);
     if (!item) return res.status(404).json({ message: "Menu item not found" });
     res.json(item);
   });
   
   app.delete("/api/menu/:id", async (req: Request, res: Response) => {
-    if (!req.session.user || (!isSystemAdminUser(req.session.user) && req.session.user.role !== 'manager')) {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, menuItems, id, "Menu item not found");
+    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
       return res.status(403).json({ message: "Only managers can delete menu items" });
     }
-    await storage.deleteMenuItem(routeParam(req, "id"));
+    await storage.deleteMenuItem(id);
     res.json({ message: "Menu item deleted" });
   });
 
   // ==================== INGREDIENTS ====================
   app.post("/api/menu/:menuItemId/ingredients", async (req: Request, res: Response) => {
-    if (!req.session.user || (!isSystemAdminUser(req.session.user) && req.session.user.role !== 'manager')) {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const menuItemId = routeParam(req, "menuItemId");
+    const menu = await loadEstablishmentResource(actor, menuItems, menuItemId, "Menu item not found");
+    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
       return res.status(403).json({ message: "Only managers can add ingredients" });
     }
-    try {
-      const data = insertIngredientSchema.parse({
-        ...req.body,
-        menuItemId: routeParam(req, "menuItemId")
-      });
-      const ingredient = await storage.createIngredient(data);
-      res.status(201).json(ingredient);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
-      res.status(500).json({ message: "Failed to create ingredient" });
+
+    const data = ingredientInputSchema.parse(req.body);
+    if (!(await isLocalInventoryReference(data.inventoryItemId, menu.establishment))) {
+      return res.status(404).json({ message: "Inventory item not found" });
     }
+    const ingredient = await storage.createIngredient({ ...data, menuItemId });
+    res.status(201).json(ingredient);
   });
   
   app.patch("/api/ingredients/:id", async (req: Request, res: Response) => {
-    if (!req.session.user || (!isSystemAdminUser(req.session.user) && req.session.user.role !== 'manager')) {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    const resource = await loadIngredientResource(actor, id);
+    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
       return res.status(403).json({ message: "Only managers can update ingredients" });
     }
-    const ingredient = await storage.updateIngredient(routeParam(req, "id"), req.body);
+
+    const updates = ingredientPatchSchema.parse(req.body);
+    if (!(await isLocalInventoryReference(updates.inventoryItemId, resource.establishment))) {
+      return res.status(404).json({ message: "Inventory item not found" });
+    }
+    const ingredient = await storage.updateIngredient(id, updates);
     if (!ingredient) return res.status(404).json({ message: "Ingredient not found" });
     res.json(ingredient);
   });
   
   app.delete("/api/ingredients/:id", async (req: Request, res: Response) => {
-    if (!req.session.user || (!isSystemAdminUser(req.session.user) && req.session.user.role !== 'manager')) {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadIngredientResource(actor, id);
+    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
       return res.status(403).json({ message: "Only managers can delete ingredients" });
     }
-    await storage.deleteIngredient(routeParam(req, "id"));
+    await storage.deleteIngredient(id);
     res.json({ message: "Ingredient deleted" });
   });
 
@@ -1048,7 +1160,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   
   app.post("/api/notifications/:id/read", async (req: Request, res: Response) => {
     if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    const notification = await storage.markNotificationAsRead(routeParam(req, "id"));
+    const notification = await storage.markNotificationAsRead(routeParam(req, "id"), req.session.user.id);
     if (!notification) return res.status(404).json({ message: "Notification not found" });
     res.json(notification);
   });
@@ -1208,7 +1320,9 @@ export async function registerRoutes(app: Express): Promise<void> {
           const recipe = await tx.select().from(ingredients).where(eq(ingredients.menuItemId, menu.id));
           for (const ingredient of recipe) {
             if (!ingredient.inventoryItemId) continue;
-            const [item] = await tx.select().from(inventory).where(eq(inventory.id, ingredient.inventoryItemId)).limit(1);
+            const [item] = await tx.select().from(inventory)
+              .where(and(eq(inventory.id, ingredient.inventoryItemId), eq(inventory.establishment, menu.establishment)))
+              .limit(1);
             if (!item) {
               const error = new Error(`Missing inventory for ${ingredient.name}`) as Error & { statusCode: number };
               error.statusCode = 400;

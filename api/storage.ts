@@ -89,11 +89,12 @@ export interface IStorage {
   getNotificationsByRecipient(recipientId: string): Promise<Notification[]>;
   getUnreadNotificationCount(recipientId: string): Promise<number>;
   createNotification(notification: InsertNotification): Promise<Notification>;
-  markNotificationAsRead(id: string): Promise<Notification | undefined>;
+  markNotificationAsRead(id: string, recipientId: string): Promise<Notification | undefined>;
   markAllNotificationsAsRead(recipientId: string): Promise<void>;
   getSystemAdmins(): Promise<User[]>;
 
   // Inventory Logs
+  getAllInventoryLogs(): Promise<InventoryLog[]>;
   getInventoryLogsByEstablishment(establishment: string): Promise<InventoryLog[]>;
   createInventoryLog(log: InsertInventoryLog): Promise<InventoryLog>;
 }
@@ -351,10 +352,10 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async markNotificationAsRead(id: string): Promise<Notification | undefined> {
+  async markNotificationAsRead(id: string, recipientId: string): Promise<Notification | undefined> {
     const [updated] = await db.update(notifications)
       .set({ isRead: true })
-      .where(eq(notifications.id, id))
+      .where(and(eq(notifications.id, id), eq(notifications.recipientId, recipientId)))
       .returning();
     return updated || undefined;
   }
@@ -370,6 +371,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ===== INVENTORY LOGS =====
+  async getAllInventoryLogs(): Promise<InventoryLog[]> {
+    return await db.select().from(inventoryLogs)
+      .orderBy(desc(inventoryLogs.date))
+      .limit(100);
+  }
+
   async getInventoryLogsByEstablishment(establishment: string): Promise<InventoryLog[]> {
     return await db.select().from(inventoryLogs)
       .where(eq(inventoryLogs.establishment, establishment))
