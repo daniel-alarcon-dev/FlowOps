@@ -24,8 +24,9 @@ function wrapRouteArg(arg: unknown): unknown {
 }
 
 /**
- * Express 4 does not forward a rejected promise from an async route to error
- * middleware. This wrapper does, until the app moves to Express 5.
+ * Forwards a rejected promise from an async route to the error middleware.
+ * Express 5 already does this for async route handlers; the wrapper keeps
+ * that behavior for every async handler registered on the app.
  */
 export function asyncHandler(handler: AsyncRouteHandler): RequestHandler {
   return (req, res, next) => {

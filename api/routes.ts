@@ -370,7 +370,9 @@ export async function registerRoutes(app: Express): Promise<void> {
     const targetId = routeParam(req, "id");
 
     const [existing] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
-    if (!existing) return res.status(404).json({ message: "User not found" });
+    if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
+      return res.status(404).json({ message: "User not found" });
+    }
     if (!canEditUserProfile(actor, existing)) {
       return res.status(403).json({ message: "You cannot edit this user" });
     }
@@ -590,13 +592,11 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== EQUIPMENT ====================
   app.get("/api/equipment", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    let items;
-    if (isSystemAdminUser(req.session.user)) {
-      items = await storage.getAllEquipment();
-    } else {
-      items = await storage.getEquipmentByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const items = isGlobalUser(actor)
+      ? await storage.getAllEquipment()
+      : await storage.getEquipmentByEstablishment(actor.establishment);
     res.json(items);
   });
   
@@ -660,14 +660,12 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== CHECKLISTS ====================
   app.get("/api/checklists", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const listType = req.query.listType as string | undefined;
-    let items;
-    if (isSystemAdminUser(req.session.user)) {
-      items = await storage.getAllChecklistItems(listType);
-    } else {
-      items = await storage.getChecklistItemsByEstablishment(req.session.user.establishment, listType);
-    }
+    const items = isGlobalUser(actor)
+      ? await storage.getAllChecklistItems(listType)
+      : await storage.getChecklistItemsByEstablishment(actor.establishment, listType);
     res.json(items);
   });
   
@@ -737,14 +735,12 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== WEEKLY TASKS ====================
   app.get("/api/tasks", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    
-    let tasks;
-    if (isSystemAdminUser(req.session.user)) {
-      tasks = await storage.getAllWeeklyTasks();
-    } else {
-      tasks = await storage.getWeeklyTasksByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+
+    const tasks = isGlobalUser(actor)
+      ? await storage.getAllWeeklyTasks()
+      : await storage.getWeeklyTasksByEstablishment(actor.establishment);
 
     const taskIds = tasks.map((task) => task.id);
     const historyRows = taskIds.length === 0
@@ -864,13 +860,11 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== CHAT ====================
   app.get("/api/chat", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    let messages;
-    if (isSystemAdminUser(req.session.user)) {
-      messages = await storage.getAllChatMessages();
-    } else {
-      messages = await storage.getChatMessagesByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const messages = isGlobalUser(actor)
+      ? await storage.getAllChatMessages()
+      : await storage.getChatMessagesByEstablishment(actor.establishment);
     res.json(messages);
   });
   
@@ -891,13 +885,11 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== TIMELINE ====================
   app.get("/api/timeline", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    let events;
-    if (isSystemAdminUser(req.session.user)) {
-      events = await storage.getAllTimelineEvents();
-    } else {
-      events = await storage.getTimelineEventsByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const events = isGlobalUser(actor)
+      ? await storage.getAllTimelineEvents()
+      : await storage.getTimelineEventsByEstablishment(actor.establishment);
     res.json(events);
   });
   
@@ -918,13 +910,11 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== MENU ====================
   app.get("/api/menu", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    let items;
-    if (isSystemAdminUser(req.session.user)) {
-      items = await storage.getAllMenuItems();
-    } else {
-      items = await storage.getMenuItemsByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const items = isGlobalUser(actor)
+      ? await storage.getAllMenuItems()
+      : await storage.getMenuItemsByEstablishment(actor.establishment);
     
     const itemsWithIngredients = await Promise.all(
       items.map(async (item) => {

@@ -24,6 +24,29 @@ import {
   eachDayOfInterval, isSameDay, isToday, parseISO
 } from 'date-fns';
 
+const TASK_PHOTO_MAX_SIDE = 1280;
+const TASK_PHOTO_JPEG_QUALITY = 0.8;
+
+/** Shrink a phone photo before upload so it stays within the server photo limit. */
+async function compressTaskPhoto(file: Blob): Promise<string> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const longestSide = Math.max(bitmap.width, bitmap.height, 1);
+    const scale = Math.min(1, TASK_PHOTO_MAX_SIDE / longestSide);
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable");
+    context.drawImage(bitmap, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", TASK_PHOTO_JPEG_QUALITY);
+  } finally {
+    bitmap.close();
+  }
+}
+
 // --- COMPONENTE MINI PROGRESO CIRCULAR ---
 const CircularProgress = ({ percentage, size = 32, strokeWidth = 3, color = "text-flow-green" }: any) => {
   const radius = (size - strokeWidth) / 2;
@@ -136,20 +159,21 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
     deleteTaskMutation.mutate(id);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setPhotoPreview(null);
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (isPhotoDataUrl(reader.result)) {
-          setPhotoPreview(reader.result);
-        } else {
-          toast({ title: "Invalid photo", description: "Choose a supported image under 1.5 MB.", variant: "destructive" });
-        }
-      };
-      reader.onerror = () => toast({ title: "Could not read photo", variant: "destructive" });
-      reader.readAsDataURL(file);
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    setPhotoPreview(null);
+    try {
+      const photo = await compressTaskPhoto(file);
+      if (isPhotoDataUrl(photo)) {
+        setPhotoPreview(photo);
+        return;
+      }
+      toast({ title: "Invalid photo", description: "The compressed photo is still too large.", variant: "destructive" });
+    } catch {
+      toast({ title: "Could not read photo", variant: "destructive" });
     }
   };
 

@@ -6,6 +6,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ESTABLISHMENTS, GLOBAL_ESTABLISHMENT } from "@shared/access";
 import {
+  chatMessages,
   checklistItems,
   equipment,
   ingredients,
@@ -14,6 +15,7 @@ import {
   menuItems,
   notifications,
   taskCompletions,
+  timelineEvents,
   users,
   weeklyTasks,
 } from "@shared/schema";
@@ -492,4 +494,69 @@ it("lets a lead edit a lower-rank profile without assigning a role", async () =>
   await lead.patch(path).send({ name: "Renamed", role: "employee" }).expect(400);
   const { body } = await lead.patch(path).send({ name: "Renamed" }).expect(200);
   expect(body).toMatchObject({ name: "Renamed", role: "employee" });
+});
+
+it("hides a user from another establishment when editing their profile", async () => {
+  const manager = await login("managerB");
+  const missing = await manager.patch("/api/users/missing-user").send({ name: "Nope" }).expect(404);
+  await manager.patch("/api/users/employeeA").send({ name: "Nope" }).expect(404, missing.body);
+  const owner = await login("employeeA");
+  const { body } = await owner.get("/api/auth/me").expect(200);
+  expect(body.name).toBe("employeeA");
+});
+
+it("rejects completion of a task from another establishment", async () => {
+  for (const account of ["employeeB", "managerB"] as const) {
+    const agent = await login(account);
+    const missing = await agent.post("/api/tasks/missing-task/complete").send({ photo }).expect(404);
+    await agent.post(`/api/tasks/${ids.task}/complete`).send({ photo }).expect(404, missing.body);
+  }
+  const owner = await login("employeeA");
+  const { body } = await owner.get(`/api/tasks/${ids.task}/completions`).expect(200);
+  expect(body).toHaveLength(1);
+});
+
+it("rejects a sale for a menu item from another establishment", async () => {
+  const employee = await login("employeeB");
+  const missing = await employee.post("/api/sales").send({ menuItemId: "missing-menu", quantitySold: 1 }).expect(404);
+  await employee.post("/api/sales").send({ menuItemId: ids.menu, quantitySold: 1 }).expect(404, missing.body);
+  const { body } = await employee.get("/api/sales").expect(200);
+  expect(body.sales).toEqual([]);
+  const stock = await db.select({ id: inventory.id, quantity: inventory.quantity }).from(inventory).orderBy(asc(inventory.id));
+  expect(stock).toEqual([
+    { id: ids.inventory, quantity: 10 },
+    { id: ids.otherInventory, quantity: 10 },
+  ]);
+});
+
+it("lists every establishment for a global admin and only the home site otherwise", async () => {
+  await db.insert(equipment).values({ id: "equipment-b", name: "Oven", establishment: SITE_B });
+  await db.insert(checklistItems).values({
+    id: "checklist-b", text: "Close kitchen", listType: "closing", establishment: SITE_B,
+  });
+  await db.insert(weeklyTasks).values({
+    id: "task-b", text: "Clean oven", assignedTo: "Team", establishment: SITE_B,
+  });
+  await db.delete(chatMessages);
+  await db.insert(chatMessages).values([
+    { text: "Site A", sender: "Test", senderRole: "employee", establishment: SITE_A },
+    { text: "Site B", sender: "Test", senderRole: "employee", establishment: SITE_B },
+  ]);
+  await db.insert(timelineEvents).values([
+    { text: "Site A event", author: "Test", authorRole: "employee", type: "info", establishment: SITE_A },
+    { text: "Site B event", author: "Test", authorRole: "employee", type: "info", establishment: SITE_B },
+  ]);
+
+  const admin = await login("admin");
+  const manager = await login("managerA");
+  for (const path of ["/api/equipment", "/api/checklists", "/api/tasks", "/api/chat", "/api/timeline", "/api/menu"]) {
+    const all = await admin.get(path).expect(200);
+    const local = await manager.get(path).expect(200);
+    const sites = (rows: { establishment: string }[]) => rows
+      .map((row) => row.establishment)
+      .filter((site, index, all) => all.indexOf(site) === index)
+      .sort();
+    expect(sites(all.body), path).toEqual([SITE_A, SITE_B].sort());
+    expect(sites(local.body), path).toEqual([SITE_A]);
+  }
 });
