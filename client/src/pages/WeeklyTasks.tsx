@@ -2,18 +2,37 @@ import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useChecklists, useTasks, useCreateTask, useDeleteTask, useCreateChecklist, useUpdateChecklist, useDeleteChecklist } from '@/lib/hooks'; 
 import { useStore } from '@/lib/store';
+import type { ChecklistListType } from '@shared/requests';
+import type { ChecklistItem, WeeklyTask } from '@shared/schema';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Check, Sun, Moon, Clock, 
   ChevronLeft, ChevronRight, Calendar as CalendarIcon, Info,
-  Plus, Trash2, Edit2, X, Save
+  Plus, Trash2, Edit2, X, Save, type LucideIcon
 } from 'lucide-react';
 import { format, addDays, subDays, isToday } from 'date-fns';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+
+const checklistTypes = {
+  Opening: "opening",
+  Shift: "shift",
+  Closing: "closing",
+} as const satisfies Record<string, ChecklistListType>;
+
+type ChecklistCategory = keyof typeof checklistTypes;
+
+interface TaskColumnProps {
+  title: string;
+  icon: LucideIcon;
+  color: string;
+  bg: string;
+  templates: ChecklistItem[];
+  categoryId: ChecklistCategory;
+}
 
 export default function WeeklyTasks() {
   const { currentUser } = useStore();
@@ -23,12 +42,12 @@ export default function WeeklyTasks() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   
   // Estado para ver/editar tarea existente
-  const [viewingTask, setViewingTask] = useState<{ template: any, categoryId: string } | null>(null);
+  const [viewingTask, setViewingTask] = useState<{ template: ChecklistItem; categoryId: ChecklistCategory } | null>(null);
   const [isEditingMode, setIsEditingMode] = useState(false);
   const [editedText, setEditedText] = useState("");
 
   // Estado para añadir nueva tarea
-  const [isAddingTask, setIsAddingTask] = useState<{ category: string } | null>(null);
+  const [isAddingTask, setIsAddingTask] = useState<{ category: ChecklistCategory } | null>(null);
   const [newTaskText, setNewTaskText] = useState("");
 
   // --- DATOS ---
@@ -57,16 +76,16 @@ export default function WeeklyTasks() {
   const handleToday = () => setSelectedDate(new Date());
 
   // --- LOGICA DE ESTADO (COMPLETADO/PENDIENTE) ---
-  const getCompletionStatus = (templateText: string, category: string) => {
+  const getCompletionStatus = (templateText: string, category: ChecklistCategory): WeeklyTask | undefined => {
       // Buscamos por texto exacto Y fecha Y categoría
-      return allTasks.find((t: any) => 
+      return allTasks.find((t: WeeklyTask) =>
           t.text === templateText && 
           t.notes?.includes(`DATE:${dateKey}`) && 
           t.notes?.includes(`CAT:${category}`)
       );
   };
 
-  const toggleItem = (template: any, category: string) => {
+  const toggleItem = (template: ChecklistItem, category: ChecklistCategory) => {
       const existingRecord = getCompletionStatus(template.text, category);
 
       if (existingRecord) {
@@ -88,8 +107,7 @@ export default function WeeklyTasks() {
       
       createChecklistMutation.mutate({
           text: newTaskText,
-          listType: isAddingTask.category.toLowerCase(), // 'opening', 'shift', 'closing'
-          establishment: currentUser?.establishment || 'Global'
+          listType: checklistTypes[isAddingTask.category],
       });
       
       setIsAddingTask(null);
@@ -120,9 +138,9 @@ export default function WeeklyTasks() {
   };
 
   // --- COMPONENTE COLUMNA ---
-  const TaskColumn = ({ title, icon: Icon, color, bg, templates, categoryId }: any) => {
+  const TaskColumn = ({ title, icon: Icon, color, bg, templates, categoryId }: TaskColumnProps) => {
     const totalCount = templates.length;
-    const completedCount = templates.filter((tpl: any) => getCompletionStatus(tpl.text, categoryId)).length;
+    const completedCount = templates.filter((tpl) => getCompletionStatus(tpl.text, categoryId)).length;
     const progress = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
 
     return (

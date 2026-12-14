@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useStore, Establishment } from '@/lib/store';
+import { useStore } from '@/lib/store';
+import { ESTABLISHMENTS, type Establishment } from '@shared/access';
 import { useLocation } from 'wouter';
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ export default function Login() {
   const [regUser, setRegUser] = useState("");
   const [regPass, setRegPass] = useState("");
   const [regConfirmPass, setRegConfirmPass] = useState("");
-  const [regEstablishment, setRegEstablishment] = useState<Establishment>("Bison Den");
+  const [regEstablishment, setRegEstablishment] = useState<Establishment>(ESTABLISHMENTS[0]);
   const [regPhone, setRegPhone] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
@@ -37,8 +38,8 @@ export default function Login() {
       const user = await api.auth.login(emailOrUser, password);
       setCurrentUser(user);
       setLocation('/');
-    } catch (err: any) {
-      setError(err.message || "Invalid credentials.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid credentials.");
     } finally {
       setIsLoading(false);
     }
@@ -82,8 +83,8 @@ export default function Login() {
         setSuccessMsg("");
         setRegName(""); setRegEmail(""); setRegUser(""); setRegPass(""); setRegConfirmPass("");
       }, 3000);
-    } catch (err: any) {
-      setError(err.message || "Registration failed.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Registration failed.");
     } finally {
       setIsLoading(false);
     }
@@ -194,8 +195,7 @@ export default function Login() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
-                          <SelectItem value="Bison Den">Bison Den</SelectItem>
-                          <SelectItem value="Trailblazer Café">Trailblazer Café</SelectItem>
+                          {ESTABLISHMENTS.map((site) => <SelectItem key={site} value={site}>{site}</SelectItem>)}
                         </SelectContent>
                       </Select>
                   </div>

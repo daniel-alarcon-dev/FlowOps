@@ -1,6 +1,8 @@
 import { useState, useMemo, useRef } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
+import { isPhotoDataUrl, PHOTO_MIME_TYPES } from '@shared/photos';
+import { useToast } from '@/hooks/use-toast';
 import { 
   useChecklists, useUpdateChecklist, 
   useTasks, useCompleteTask, useCreateTask, useDeleteTask, useUsers 
@@ -41,6 +43,7 @@ const CircularProgress = ({ percentage, size = 32, strokeWidth = 3, color = "tex
 
 export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?: string }) {
   const { currentUser } = useStore();
+  const { toast } = useToast();
   
   // --- ESTADOS ---
   // Ahora controlamos la "Fecha Actual" para calcular la semana
@@ -136,17 +139,31 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setPhotoPreview(null);
       const reader = new FileReader();
-      reader.onload = (ev) => { setPhotoPreview(ev.target?.result as string); };
+      reader.onload = () => {
+        if (isPhotoDataUrl(reader.result)) {
+          setPhotoPreview(reader.result);
+        } else {
+          toast({ title: "Invalid photo", description: "Choose a supported image under 1.5 MB.", variant: "destructive" });
+        }
+      };
+      reader.onerror = () => toast({ title: "Could not read photo", variant: "destructive" });
       reader.readAsDataURL(file);
     }
   };
 
+  const closePhotoDialog = () => {
+    setVerifyingTask(null);
+    setPhotoPreview(null);
+  };
+
   const submitPhotoCompletion = () => {
     if (verifyingTask && photoPreview) {
-      completeTaskMutation.mutate({ id: verifyingTask.id, photo: photoPreview });
-      setVerifyingTask(null);
-      setPhotoPreview(null);
+      completeTaskMutation.mutate({ id: verifyingTask.id, photo: photoPreview }, {
+        onSuccess: closePhotoDialog,
+        onError: (error) => toast({ title: "Could not complete the task", description: error.message, variant: "destructive" }),
+      });
     }
   };
 
@@ -364,16 +381,16 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
       </Dialog>
 
       {/* MODAL: SUBIR FOTO */}
-      <Dialog open={!!verifyingTask} onOpenChange={(open) => !open && setVerifyingTask(null)}>
+      <Dialog open={!!verifyingTask} onOpenChange={(open) => { if (!open) closePhotoDialog(); }}>
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Upload Photo Proof</DialogTitle></DialogHeader>
           <div className="py-4 flex flex-col items-center gap-4">
-             <input type="file" accept="image/*" capture="environment" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
-             <div onClick={() => fileInputRef.current?.click()} className="w-full aspect-video bg-black/40 border-2 border-dashed border-white/20 rounded-xl flex items-center justify-center cursor-pointer overflow-hidden active:scale-95 transition-transform">
-                {photoPreview ? <img src={photoPreview} className="w-full h-full object-cover" /> : <div className="flex flex-col items-center"><Camera className="w-8 h-8 opacity-50 mb-2"/><span className="text-xs opacity-50">Tap to take photo</span></div>}
-             </div>
+             <input type="file" accept={PHOTO_MIME_TYPES.join(",")} capture="environment" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
+             <button type="button" aria-label="Choose task photo" onClick={() => fileInputRef.current?.click()} className="w-full aspect-video bg-black/40 border-2 border-dashed border-white/20 rounded-xl flex items-center justify-center cursor-pointer overflow-hidden active:scale-95 transition-transform">
+                {photoPreview ? <img src={photoPreview} alt="Task photo preview" className="w-full h-full object-cover" /> : <span className="flex flex-col items-center"><Camera className="w-8 h-8 opacity-50 mb-2"/><span className="text-xs opacity-50">Tap to take photo</span></span>}
+             </button>
           </div>
-          <DialogFooter><Button onClick={submitPhotoCompletion} disabled={!photoPreview} className="w-full bg-flow-green text-black font-bold">Save Photo & Complete</Button></DialogFooter>
+          <DialogFooter><Button onClick={submitPhotoCompletion} disabled={!photoPreview || completeTaskMutation.isPending} className="w-full bg-flow-green text-black font-bold">Save Photo & Complete</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -3,6 +3,7 @@ import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
 import { useInventory, useUpdateInventory, useCreateInventory, useDeleteInventory, useCreateInventoryLog } from '@/lib/hooks';
 import type { Inventory as InventoryType } from '@shared/schema';
+import { isUnit, UNITS, type Unit } from '@shared/access';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2, Folder, ChevronLeft, Package, FolderPlus, Edit2, Search, X, FolderOpen, Link as LinkIcon, ImageOff } from 'lucide-react';
@@ -16,6 +17,21 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+
+const unitLabels: Partial<Record<Unit, string>> = {
+  units: "Units (ea)",
+  btl: "Bottle",
+  gal: "Gallon (gal)",
+  qt: "Quart (qt)",
+  pt: "Pint (pt)",
+  "fl oz": "Fluid Oz (fl oz)",
+  lb: "Pound (lb)",
+  oz: "Ounce (oz)",
+  kg: "Kilogram (kg)",
+  g: "Gram (g)",
+  L: "Liter (L)",
+  ml: "Milliliter (ml)",
+};
 
 // --- CEREBRO DE EMOJIS AUTOMÁTICOS 🧠 ---
 const getAutoEmoji = (name: string): string => {
@@ -151,39 +167,54 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
   };
 
   const handleSaveItem = () => {
-    if (newItemName.trim()) {
-      const newQty = parseFloat(newItemQty) || 0;
-      
-      // Quantity edits are logged by PATCH /api/inventory/:id. Posting here too duplicated the row.
-      if (editingItem) {
-          const oldQty = editingItem.quantity || 0;
-          const diff = newQty - oldQty;
-          if (diff > 0) toast({ title: "Restock Logged", description: `Added +${diff} to logs.` });
-      } else {
-           createLogMutation.mutate({
-              itemName: newItemName,
-              change: newQty,
-              reason: 'New Item',
-              user: currentUser?.name || 'Unknown User',
-              date: new Date().toISOString()
-          });
-      }
+    if (!newItemName.trim()) return;
+    const newQty = parseFloat(newItemQty) || 0;
+    const unit = isUnit(newItemUnit) ? newItemUnit : undefined;
+    if (!unit && newItemUnit !== editingItem?.unit) {
+      toast({ title: "Select a valid unit", variant: "destructive" });
+      return;
+    }
 
-      // 2. GUARDADO NORMAL 💾
-      const data = {
-        name: newItemName,
-        emoji: newItemIcon, 
-        category: currentPath || undefined,
-        quantity: newQty,
-        unit: newItemUnit,
-        costPerUnit: parseFloat(newItemCost) || 0,
-      };
+    const data = {
+      name: newItemName,
+      emoji: newItemIcon,
+      quantity: newQty,
+      unit,
+      costPerUnit: parseFloat(newItemCost) || 0,
+    };
 
-      if (editingItem) updateMutation.mutate({ id: editingItem.id, updates: data });
-      else createMutation.mutate({ ...data, status: 'OK' });
-      
+    const closeForm = () => {
       setIsAddingItem(false);
       setImageError(false);
+    };
+    const onError = (error: Error) => {
+      toast({ title: "Could not save item", description: error.message, variant: "destructive" });
+    };
+
+    if (editingItem) {
+      const diff = newQty - (editingItem.quantity ?? 0);
+      updateMutation.mutate({ id: editingItem.id, updates: data }, {
+        onError,
+        onSuccess: () => {
+          if (diff > 0) toast({ title: "Restock Logged", description: `Added +${diff} to logs.` });
+          closeForm();
+        },
+      });
+    } else {
+      createMutation.mutate({ ...data, category: currentPath || undefined, status: "OK" }, {
+        onError,
+        onSuccess: (item) => {
+          createLogMutation.mutate({
+            itemName: item.name,
+            change: item.quantity ?? 0,
+            reason: "New Item",
+            inventoryItemId: item.id,
+          }, {
+            onError: (error) => toast({ title: "Item saved, but log failed", description: error.message, variant: "destructive" }),
+          });
+          closeForm();
+        },
+      });
     }
   };
 
@@ -427,36 +458,10 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                         value={newItemUnit} 
                         onChange={(e) => setNewItemUnit(e.target.value)}
                     >
-                        <optgroup label="Common Containers" className="bg-[#1C1C1E] text-white font-bold">
-                            <option value="units">Units (ea)</option>
-                            <option value="box">Box</option>
-                            <option value="pack">Pack</option>
-                            <option value="jar">Jar</option>
-                            <option value="can">Can</option>
-                            <option value="btl">Bottle</option>
-                            <option value="bag">Bag</option>
-                            <option value="case">Case</option>
-                        </optgroup>
-
-                        <optgroup label="US Volume" className="bg-[#1C1C1E] text-white font-bold">
-                            <option value="gal">Gallon (gal)</option>
-                            <option value="qt">Quart (qt)</option>
-                            <option value="pt">Pint (pt)</option>
-                            <option value="cup">Cup</option>
-                            <option value="fl oz">Fluid Oz (fl oz)</option>
-                        </optgroup>
-
-                        <optgroup label="US Weight" className="bg-[#1C1C1E] text-white font-bold">
-                            <option value="lb">Pound (lb)</option>
-                            <option value="oz">Ounce (oz)</option>
-                        </optgroup>
-
-                        <optgroup label="Metric" className="bg-[#1C1C1E] text-white font-bold">
-                            <option value="kg">Kilogram (kg)</option>
-                            <option value="g">Gram (g)</option>
-                            <option value="L">Liter (L)</option>
-                            <option value="ml">Milliliter (ml)</option>
-                        </optgroup>
+                        {!isUnit(newItemUnit) && <option value={newItemUnit}>{newItemUnit}</option>}
+                        {UNITS.map((unit) => (
+                          <option className="bg-[#1C1C1E]" key={unit} value={unit}>{unitLabels[unit] ?? unit}</option>
+                        ))}
                     </select>
                     
                     {/* Flecha personalizada para reemplazar la del navegador */}
@@ -474,7 +479,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
           </div>
 
           <DialogFooter>
-            <Button onClick={handleSaveItem} className="w-full bg-flow-green text-black font-bold">
+            <Button onClick={handleSaveItem} disabled={createMutation.isPending || updateMutation.isPending} className="w-full bg-flow-green text-black font-bold">
               {editingItem ? 'Update' : 'Save'}
             </Button>
           </DialogFooter>

@@ -1,18 +1,6 @@
 import { sql } from "drizzle-orm";
 import { pgTable, text, varchar, timestamp, boolean, integer, real, index } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod";
-import { establishmentSchema } from "./access";
-import { relations } from "drizzle-orm";
 
-// 1. DEFINIR LOS ROLES
-export const ROLES = {
-  ADMIN: 'admin',
-  MANAGER: 'manager',
-  SUPERVISOR: 'supervisor',
-  LEAD: 'lead',
-  EMPLOYEE: 'employee',
-} as const;
 // ============ USERS (ACTUALIZADO) ============
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -35,85 +23,8 @@ export const users = pgTable("users", {
 }));
 
 
-export const insertUserSchema = createInsertSchema(users).omit({
-  id: true,
-  createdAt: true,
-});
-
 export type InsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
-
-const requiredText = z.string().trim().min(1);
-
-export const userRoleSchema = z.enum([
-  ROLES.ADMIN,
-  ROLES.MANAGER,
-  ROLES.SUPERVISOR,
-  ROLES.LEAD,
-  ROLES.EMPLOYEE,
-]);
-
-const optionalPhone = z
-  .string()
-  .trim()
-  .optional()
-  .transform((value) => (value ? value : undefined));
-
-function withAtLeastOneField<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
-  return schema.strict().refine((value) => Object.keys(value).length > 0, {
-    message: "At least one field is required",
-  });
-}
-
-/**
- * Client allowlists for user writes. `status` and `isSystemAdmin` are never
- * accepted. `role` is accepted only when an admin assigns it.
- */
-export const registerUserSchema = z
-  .object({
-    name: requiredText,
-    email: requiredText,
-    username: requiredText,
-    password: z.string().min(8).max(200),
-    establishment: establishmentSchema,
-    phoneNumber: optionalPhone,
-  })
-  .strict();
-
-export const adminCreateUserSchema = z
-  .object({
-    name: requiredText,
-    email: requiredText,
-    username: requiredText,
-    password: z.string().min(8).max(200),
-    role: userRoleSchema,
-    establishment: requiredText,
-  })
-  .strict();
-
-const userProfileUpdateFields = {
-  name: requiredText.optional(),
-  email: requiredText.optional(),
-};
-
-export const updateUserSchema = withAtLeastOneField(z.object(userProfileUpdateFields));
-
-const managerAssignableRoleSchema = z.enum([ROLES.EMPLOYEE, ROLES.LEAD, ROLES.MANAGER]);
-
-export const managerUpdateUserSchema = withAtLeastOneField(
-  z.object({
-    ...userProfileUpdateFields,
-    role: managerAssignableRoleSchema.optional(),
-  }),
-);
-
-export const adminUpdateUserSchema = withAtLeastOneField(
-  z.object({
-    ...userProfileUpdateFields,
-    role: userRoleSchema.optional(),
-  }),
-);
-
 
 // ============ INVENTORY (ACTUALIZADO) ============
 // Cambiamos la 'I' mayúscula por 'i' minúscula
@@ -140,11 +51,6 @@ export const inventory = pgTable("inventory", {
   establishmentIdx: index("inventory_establishment_idx").on(table.establishment),
 }));
 
-export const insertInventorySchema = createInsertSchema(inventory).omit({
-  id: true,
-  lastUpdated: true,
-});
-
 export type InsertInventory = typeof inventory.$inferInsert;
 export type Inventory = typeof inventory.$inferSelect;
 
@@ -163,10 +69,6 @@ export const equipment = pgTable("equipment", {
   establishmentIdx: index("equipment_establishment_idx").on(table.establishment),
 }));
 
-export const insertEquipmentSchema = createInsertSchema(equipment).omit({
-  id: true,
-});
-
 export type InsertEquipment = typeof equipment.$inferInsert;
 export type Equipment = typeof equipment.$inferSelect;
 
@@ -183,10 +85,6 @@ export const checklistItems = pgTable("checklist_items", {
   notes: text("notes"),
 });
 
-export const insertChecklistItemSchema = createInsertSchema(checklistItems).omit({
-  id: true,
-});
-
 export type InsertChecklistItem = typeof checklistItems.$inferInsert;
 export type ChecklistItem = typeof checklistItems.$inferSelect;
 
@@ -201,10 +99,6 @@ export const weeklyTasks = pgTable("weekly_tasks", {
   notes: text("notes"),
 });
 
-export const insertWeeklyTaskSchema = createInsertSchema(weeklyTasks).omit({
-  id: true,
-});
-
 export type InsertWeeklyTask = typeof weeklyTasks.$inferInsert;
 export type WeeklyTask = typeof weeklyTasks.$inferSelect;
 
@@ -215,11 +109,6 @@ export const taskCompletions = pgTable("task_completions", {
   completedAt: timestamp("completed_at").defaultNow().notNull(),
   completedBy: text("completed_by").notNull(),
   photo: text("photo").notNull(),
-});
-
-export const insertTaskCompletionSchema = createInsertSchema(taskCompletions).omit({
-  id: true,
-  completedAt: true,
 });
 
 export type InsertTaskCompletion = typeof taskCompletions.$inferInsert;
@@ -234,11 +123,6 @@ export const chatMessages = pgTable("chat_messages", {
   senderRole: text("sender_role").notNull(),
   timestamp: timestamp("timestamp").defaultNow().notNull(),
   type: text("type").notNull().default('text'), // 'text' | 'action'
-});
-
-export const insertChatMessageSchema = createInsertSchema(chatMessages).omit({
-  id: true,
-  timestamp: true,
 });
 
 export type InsertChatMessage = typeof chatMessages.$inferInsert;
@@ -257,11 +141,6 @@ export const timelineEvents = pgTable("timeline_events", {
   photo: text("photo"),
 });
 
-export const insertTimelineEventSchema = createInsertSchema(timelineEvents).omit({
-  id: true,
-  timestamp: true,
-});
-
 export type InsertTimelineEvent = typeof timelineEvents.$inferInsert;
 export type TimelineEvent = typeof timelineEvents.$inferSelect;
 
@@ -271,10 +150,6 @@ export const menuItems = pgTable("menu_items", {
   name: text("name").notNull(),
   category: text("category").notNull(),
   establishment: text("establishment").notNull(),
-});
-
-export const insertMenuItemSchema = createInsertSchema(menuItems).omit({
-  id: true,
 });
 
 export type InsertMenuItem = typeof menuItems.$inferInsert;
@@ -295,10 +170,6 @@ export const ingredients = pgTable("ingredients", {
   notes: text("notes"),
 });
 
-export const insertIngredientSchema = createInsertSchema(ingredients).omit({
-  id: true,
-});
-
 export type InsertIngredient = typeof ingredients.$inferInsert;
 export type Ingredient = typeof ingredients.$inferSelect;
 
@@ -314,11 +185,6 @@ export const notifications = pgTable("notifications", {
   relatedUserId: varchar("related_user_id"),
   isRead: boolean("is_read").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
-
-export const insertNotificationSchema = createInsertSchema(notifications).omit({
-  id: true,
-  createdAt: true,
 });
 
 export type InsertNotification = typeof notifications.$inferInsert;
@@ -340,20 +206,6 @@ export const sales = pgTable("sales", {
   dateIdx: index("sales_date_idx").on(table.date),
 }));
 
-export const insertSaleSchema = createInsertSchema(sales).omit({
-  id: true,
-  date: true,
-});
-
-export const saleLineSchema = z.object({
-  menuItemId: z.string().trim().min(1).max(80),
-  quantitySold: z.number().int().positive().max(10000),
-}).strict();
-
-export const saleBatchSchema = z.object({
-  lines: z.array(saleLineSchema).min(1).max(100),
-}).strict();
-
 export type InsertSale = typeof sales.$inferInsert;
 export type Sale = typeof sales.$inferSelect;
 
@@ -370,11 +222,6 @@ export const inventoryLogs = pgTable("inventory_logs", {
 }, (table) => ({
   establishmentIdx: index("inventory_logs_establishment_idx").on(table.establishment),
 }));
-
-export const insertInventoryLogSchema = createInsertSchema(inventoryLogs).omit({
-  id: true,
-  date: true,
-});
 
 export type InsertInventoryLog = typeof inventoryLogs.$inferInsert;
 export type InventoryLog = typeof inventoryLogs.$inferSelect;

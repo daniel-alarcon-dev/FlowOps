@@ -79,7 +79,10 @@ export function errorHandler(err: unknown, _req: Request, res: Response, next: N
   }
 
   if (err instanceof ZodError) {
-    res.status(400).json({ errors: err.errors });
+    res.status(400).json({
+      message: "Invalid request body",
+      errors: err.issues.map(({ code, path }) => ({ code, path })),
+    });
     return;
   }
 

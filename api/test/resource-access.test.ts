@@ -25,6 +25,7 @@ const PASSWORD = "test-password-1";
 const accounts = {
   employeeA: { role: "employee", establishment: SITE_A },
   employeeB: { role: "employee", establishment: SITE_B },
+  leadA: { role: "lead", establishment: SITE_A },
   managerA: { role: "manager", establishment: SITE_A },
   managerB: { role: "manager", establishment: SITE_B },
   admin: { role: "admin", establishment: GLOBAL_ESTABLISHMENT },
@@ -45,7 +46,9 @@ const ids = {
 };
 
 const recipe = { name: "Flour", quantity: 2, unit: "grams" };
-const photo = "data:image/png;base64,fixture";
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR4kAAAAASUVORK5CYII=";
+const photo = `data:image/png;base64,${png}`;
+const newUser = { name: "New Employee", username: "new-employee", email: "new-employee@test.flowops", password: PASSWORD };
 
 type TestAgent = ReturnType<typeof request.agent>;
 
@@ -78,7 +81,7 @@ const resourceRoutes: ResourceRoute[] = [
 
 let app: Express;
 
-async function login(username: keyof typeof accounts): Promise<TestAgent> {
+async function login(username: string): Promise<TestAgent> {
   const agent = request.agent(app);
   await agent.post("/api/auth/login").send({ usernameOrEmail: username, password: PASSWORD }).expect(200);
   return agent;
@@ -329,4 +332,164 @@ it("does not deduct stock at another site when a legacy recipe has a mismatched 
     { id: ids.inventory, quantity: 8 },
     { id: ids.otherInventory, quantity: 10 },
   ]);
+});
+
+describe("strict write requests", () => {
+  const siteWrites = [
+    { path: "/api/inventory", body: { name: "Stock", emoji: "📦", quantity: 0, unit: "kg" } },
+    { path: "/api/equipment", body: { name: "Oven", status: "Working" } },
+    { path: "/api/checklists", body: { text: "Open kitchen", listType: "opening" } },
+    { path: "/api/tasks", body: { text: "Clean freezer", assignedTo: "Team", completed: true } },
+    { path: "/api/chat", body: { text: "Delivery arrived" } },
+    { path: "/api/timeline", body: { text: "Delivery arrived", type: "info" } },
+    { path: "/api/menu", body: { name: "Sandwich", category: "Lunch" } },
+    { path: "/api/inventory-logs", body: { itemName: "Stock", change: 0, reason: "New Item" } },
+  ];
+
+  it.each(siteWrites)("$path rejects extra fields and non-admin establishment overrides", async ({ path, body }) => {
+    const manager = await login("managerA");
+    const admin = await login("systemAdmin");
+    await manager.post(path).send({ ...body, unexpected: true }).expect(400);
+    await manager.post(path).send({ ...body, establishment: SITE_A }).expect(400);
+    await manager.post(path).send({ ...body, establishment: SITE_B }).expect(400);
+    await admin.post(path).send({ ...body, establishment: "Unknown establishment" }).expect(400);
+    const local = await manager.post(path).send(body).expect(201);
+    expect(local.body.establishment).toBe(SITE_A);
+    const global = await admin.post(path).send({ ...body, establishment: GLOBAL_ESTABLISHMENT }).expect(201);
+    expect(global.body.establishment).toBe(GLOBAL_ESTABLISHMENT);
+  });
+
+  it.each([
+    { path: `/api/inventory/${ids.inventory}`, invalid: { unit: "unknown" }, extra: { updatedBy: "Someone else" } },
+    { path: `/api/equipment/${ids.equipment}`, invalid: { notes: "x".repeat(501) }, extra: { establishment: SITE_B } },
+    { path: `/api/checklists/${ids.checklist}`, invalid: { listType: "middle" }, extra: { completedBy: "Someone else" } },
+    { path: `/api/tasks/${ids.task}`, invalid: { assignedTo: " " }, extra: { completedAt: "2026-12-01T10:00:00Z" } },
+    { path: `/api/menu/${ids.menu}`, invalid: { name: 7 }, extra: { establishment: SITE_B } },
+    { path: `/api/ingredients/${ids.ingredient}`, invalid: { quantity: -1 }, extra: { menuItemId: ids.otherMenu } },
+    { path: "/api/users/employeeA", invalid: { email: "not-an-email" }, extra: { status: "removed" } },
+  ])("PATCH $path rejects empty, invalid and extra fields", async ({ path, invalid, extra }) => {
+    const manager = await login("managerA");
+    await manager.patch(path).send({}).expect(400);
+    await manager.patch(path).send(invalid).expect(400);
+    await manager.patch(path).send(extra).expect(400);
+  });
+
+  it("enforces bounds and enums on creates without requiring nonzero stock", async () => {
+    const manager = await login("managerA");
+    const stock = { name: "Flour", emoji: "🌾", unit: "kg", status: "OK", quantity: 0 };
+    for (const invalid of [{ quantity: -1 }, { quantity: 1_000_001 }, { status: "Empty" }, { name: "x".repeat(121) }]) {
+      await manager.post("/api/inventory").send({ ...stock, ...invalid }).expect(400);
+    }
+    await manager.post("/api/equipment").send({ name: "Oven", status: "OPERATIONAL" }).expect(400);
+    await manager.post("/api/checklists").send({ text: "Open", listType: "Weekly" }).expect(400);
+    await manager.post("/api/tasks").send({ text: "Task", assignedTo: "Team", completed: "false" }).expect(400);
+    await manager.post("/api/chat").send({ text: "x".repeat(2001) }).expect(400);
+    await manager.post(`/api/menu/${ids.menu}/ingredients`).send({ ...recipe, quantity: 0 }).expect(400);
+    await manager.post(`/api/menu/${ids.menu}/ingredients`).send({ ...recipe, inventoryItemId: "", establishment: SITE_A }).expect(400);
+
+    const admin = await login("admin");
+    const { body } = await admin.post("/api/inventory").send({ ...stock, establishment: SITE_B }).expect(201);
+    await admin.patch(`/api/inventory/${body.id}`).send({ name: "Whole wheat", unit: "kg" }).expect(200);
+    await manager.patch(`/api/ingredients/${ids.ingredient}`).send({ quantity: 0.25, unit: "kg" }).expect(200);
+  });
+
+  it("requires a bounded image data URL for task completions", async () => {
+    const manager = await login("managerA");
+    const path = `/api/tasks/${ids.task}/complete`;
+    for (const invalid of [
+      {},
+      { photo, completedBy: "Someone else" },
+      { photo: "https://example.test/photo.png" },
+      { photo: "data:image/svg+xml;base64,AAAA" },
+      { photo: "data:image/png;base64,broken!" },
+      { photo: `data:image/png;base64,${"A".repeat(2_000_000)}` },
+    ]) {
+      await manager.post(path).send(invalid).expect(400);
+    }
+    const { body } = await manager.get(`/api/tasks/${ids.task}/completions`).expect(200);
+    expect(body).toHaveLength(1);
+  });
+
+  it("validates both single and batch sales", async () => {
+    const employee = await login("employeeA");
+    const line = { menuItemId: ids.menu, quantitySold: 1 };
+    for (const invalid of [
+      { ...line, establishment: SITE_A },
+      { ...line, quantitySold: 0 },
+      { lines: [] },
+      { lines: [{ ...line, date: "2026-12-01" }] },
+      { lines: [line], extra: true },
+      { lines: Array.from({ length: 101 }, () => line) },
+    ]) {
+      await employee.post("/api/sales").send(invalid).expect(400);
+    }
+    const { body } = await employee.post("/api/sales").send({ lines: [line, line] }).expect(201);
+    expect(body.sales).toHaveLength(2);
+  });
+
+  it("rejects data on bodyless routes and avatar uploads with extra fields", async () => {
+    const employee = await login("employeeA");
+    const admin = await login("systemAdmin");
+    await employee.post(`/api/notifications/${ids.notification}/read`).send({ isRead: false }).expect(400);
+    await employee.post("/api/notifications/read-all").send({ recipientId: "employeeB" }).expect(400);
+    await admin.post("/api/admin/seed").send({ extra: true }).expect(400);
+    await employee.post("/api/auth/logout").send({ extra: true }).expect(400);
+    await employee.post("/api/auth/logout").type("text").send("unexpected").expect(400);
+    await employee.post("/api/user/avatar")
+      .field("extra", "text")
+      .attach("avatar", Buffer.from(png, "base64"), "avatar.png")
+      .expect(400);
+    await employee.get("/api/notifications/count").expect(200, { count: 1 });
+    await employee.post("/api/auth/logout").expect(200);
+  });
+
+  it("validates login, public registration and direct user creation", async () => {
+    const admin = await login("systemAdmin");
+    await request(app).post("/api/auth/login").send({ usernameOrEmail: 17, password: PASSWORD }).expect(400);
+    await request(app).post("/api/auth/login").send({ usernameOrEmail: "employeeA", password: PASSWORD, extra: true }).expect(400);
+    await request(app).post("/api/auth/register").send({ ...newUser, establishment: GLOBAL_ESTABLISHMENT }).expect(400);
+    await admin.post("/api/users/create").send({ ...newUser, role: "employee", establishment: "Unknown establishment" }).expect(400);
+    await admin.post("/api/users/create").send({ ...newUser, role: "employee", establishment: SITE_B, isSystemAdmin: true }).expect(400);
+    const { body } = await admin.post("/api/users/create").send({ ...newUser, role: "employee", establishment: SITE_B }).expect(201);
+    expect(body).toMatchObject({ role: "employee", status: "active", establishment: SITE_B, isSystemAdmin: false });
+    expect(body).not.toHaveProperty("password");
+  });
+});
+
+it("approves a pending account with a lower role and records the selected role only once", async () => {
+  const { body: pending } = await request(app).post("/api/auth/register").send({
+    ...newUser, username: "pending-supervisor", email: "pending-supervisor@test.flowops", establishment: SITE_A,
+  }).expect(201);
+  const path = `/api/users/${pending.id}/approve`;
+  const other = await login("managerB");
+  await other.post(path).send({ role: "lead" }).expect(404);
+
+  const manager = await login("managerA");
+  await manager.post(path).send({}).expect(400);
+  await manager.post(path).send({ role: "not-a-role" }).expect(400);
+  await manager.post(path).send({ role: "lead", isSystemAdmin: true }).expect(400);
+  await manager.post(path).send({ role: "manager" }).expect(403);
+  await manager.post(path).send({ role: "admin" }).expect(403);
+  await request(app).post("/api/auth/login").send({ usernameOrEmail: pending.username, password: PASSWORD }).expect(403);
+
+  await manager.post(path).send({ role: "supervisor" }).expect(200);
+  await manager.post(path).send({ role: "lead" }).expect(409);
+  const approved = await login(pending.username);
+  const { body } = await approved.get("/api/auth/me").expect(200);
+  expect(body).toMatchObject({ role: "supervisor", status: "active", isSystemAdmin: false });
+  const timeline = await manager.get("/api/timeline").expect(200);
+  expect(timeline.body).toMatchObject([{ text: `Approved ${pending.name} as supervisor`, establishment: SITE_A }]);
+});
+
+it("lets a lead edit a lower-rank profile without assigning a role", async () => {
+  const { body: pending } = await request(app).post("/api/auth/register").send({
+    ...newUser, username: "lead-edit-target", email: "lead-edit-target@test.flowops", establishment: SITE_A,
+  }).expect(201);
+  const path = `/api/users/${pending.id}`;
+  const lead = await login("leadA");
+  await lead.post(`${path}/approve`).send({ role: "lead" }).expect(403);
+  await lead.post(`${path}/approve`).send({ role: "employee" }).expect(200);
+  await lead.patch(path).send({ name: "Renamed", role: "employee" }).expect(400);
+  const { body } = await lead.patch(path).send({ name: "Renamed" }).expect(200);
+  expect(body).toMatchObject({ name: "Renamed", role: "employee" });
 });

@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /** One definition of a global account: system admin, or the admin role. */
 export function isGlobalUser(user: { role: string; isSystemAdmin?: boolean } | undefined): boolean {
   return user?.isSystemAdmin === true || user?.role === "admin";
@@ -8,22 +6,53 @@ export function isGlobalUser(user: { role: string; isSystemAdmin?: boolean } | u
 export const ESTABLISHMENTS = ["Bison Den", "Trailblazer Café"] as const;
 export const GLOBAL_ESTABLISHMENT = "Global";
 
-export const establishmentSchema = z.enum(ESTABLISHMENTS);
+export type Establishment = typeof ESTABLISHMENTS[number];
 
 export const UNITS = [
-  "grams",
-  "kilograms",
-  "milliliters",
-  "liters",
   "units",
+  "box",
+  "pack",
+  "jar",
+  "can",
+  "btl",
+  "bag",
+  "case",
+  "grams",
+  "g",
+  "kilograms",
+  "kg",
   "oz",
+  "lb",
+  "milliliters",
+  "ml",
+  "liters",
+  "L",
+  "gal",
+  "qt",
+  "pt",
+  "fl oz",
   "cups",
+  "cup",
   "bowls",
   "tablespoons",
   "pieces",
 ] as const;
 
-export const unitSchema = z.enum(UNITS);
+export type Unit = typeof UNITS[number];
+const unitSet: ReadonlySet<string> = new Set(UNITS);
+
+export function isUnit(value: unknown): value is Unit {
+  return typeof value === "string" && unitSet.has(value);
+}
+
+export const USER_ROLES = ["admin", "manager", "supervisor", "lead", "employee"] as const;
+export type UserRole = typeof USER_ROLES[number];
+
+interface UserAccess {
+  role: string;
+  establishment: string;
+  isSystemAdmin?: boolean;
+}
 
 export const ROLE_RANK: Record<string, number> = {
   admin: 5,
@@ -40,6 +69,22 @@ export function hasLowerRank(actorRole: string, targetRole: string): boolean {
   return targetRank < actorRank;
 }
 
+export function assignableRoles(actor: Pick<UserAccess, "role" | "isSystemAdmin"> | undefined): UserRole[] {
+  if (!actor) return [];
+  return USER_ROLES.filter((role) => actor.isSystemAdmin === true || hasLowerRank(actor.role, role));
+}
+
+export function canEditUserRoles(actor: Pick<UserAccess, "role" | "isSystemAdmin"> | undefined): boolean {
+  return isGlobalUser(actor) || actor?.role === "manager";
+}
+
+export function canEditUserProfile(actor: UserAccess, target: UserAccess): boolean {
+  if (target.isSystemAdmin && !actor.isSystemAdmin) return false;
+  return isGlobalUser(actor) || (
+    actor.establishment === target.establishment && hasLowerRank(actor.role, target.role)
+  );
+}
+
 export function canAccessEstablishment(
   user: { role: string; isSystemAdmin?: boolean; establishment: string },
   establishment: string,
@@ -49,6 +94,8 @@ export function canAccessEstablishment(
 
 /** Convert a recipe amount into the inventory item's unit. Undefined means the units are incompatible. */
 export function convertQuantity(quantity: number, fromUnit: string, toUnit: string): number | undefined {
+  if (fromUnit === toUnit && isUnit(fromUnit)) return quantity;
+
   const from = unitBase(fromUnit);
   const to = unitBase(toUnit);
   if (!from || !to || from.base !== to.base) return undefined;
@@ -67,6 +114,8 @@ function unitBase(unit: string): { base: string; factor: number } | undefined {
       return { base: "g", factor: 1000 };
     case "oz":
       return { base: "g", factor: 28.3495 };
+    case "lb":
+      return { base: "g", factor: 453.59237 };
     case "ml":
     case "milliliter":
     case "milliliters":
@@ -81,6 +130,14 @@ function unitBase(unit: string): { base: string; factor: number } | undefined {
     case "tablespoon":
     case "tablespoons":
       return { base: "ml", factor: 15 };
+    case "gal":
+      return { base: "ml", factor: 3785.411784 };
+    case "qt":
+      return { base: "ml", factor: 946.352946 };
+    case "pt":
+      return { base: "ml", factor: 473.176473 };
+    case "fl oz":
+      return { base: "ml", factor: 29.5735295625 };
     case "piece":
     case "pieces":
     case "unit":

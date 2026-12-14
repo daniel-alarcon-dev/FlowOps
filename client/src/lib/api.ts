@@ -1,3 +1,27 @@
+import type { z } from "zod";
+import type { UserRole } from "@shared/access";
+import type { Ingredient, Inventory, MenuItem } from "@shared/schema";
+import type {
+  adminCreateUserSchema,
+  checklistPatchSchema,
+  createChatMessageSchema,
+  createChecklistSchema,
+  createEquipmentSchema,
+  createIngredientSchema,
+  createInventorySchema,
+  createMenuItemSchema,
+  createTaskSchema,
+  createTimelineEventSchema,
+  equipmentPatchSchema,
+  ingredientPatchSchema,
+  inventoryPatchSchema,
+  menuPatchSchema,
+  registerUserSchema,
+  taskPatchSchema,
+  updateUserWithRoleSchema,
+} from "@shared/requests";
+import type { User } from "./store";
+
 const API_BASE = '/api';
 
 async function fetchAPI(endpoint: string, options?: RequestInit) {
@@ -29,7 +53,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ usernameOrEmail, password }),
       }),
-    register: (userData: any) =>
+    register: (userData: z.input<typeof registerUserSchema>) =>
       fetchAPI('/auth/register', {
         method: 'POST',
         body: JSON.stringify(userData),
@@ -41,16 +65,16 @@ export const api = {
   },
 
   users: {
-    getAll: () => fetchAPI('/users'),
-    getPending: () => fetchAPI('/users/pending'),
-    approve: (id: string, role: string) =>
+    getAll: (): Promise<User[]> => fetchAPI('/users'),
+    getPending: (): Promise<User[]> => fetchAPI('/users/pending'),
+    approve: (id: string, role: UserRole) =>
       fetchAPI(`/users/${id}/approve`, {
         method: 'POST',
         body: JSON.stringify({ role }),
       }),
     reject: (id: string) =>
       fetchAPI(`/users/${id}/reject`, { method: 'DELETE' }),
-    update: (id: string, updates: any) =>
+    update: (id: string, updates: z.input<typeof updateUserWithRoleSchema>) =>
       fetchAPI(`/users/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(updates),
@@ -61,12 +85,12 @@ export const api = {
 
   inventory: {
     getAll: () => fetchAPI('/inventory'),
-    create: (data: any) =>
+    create: (data: z.input<typeof createInventorySchema>): Promise<Pick<Inventory, "id" | "name" | "quantity">> =>
       fetchAPI('/inventory', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, updates: any) =>
+    update: (id: string, updates: z.input<typeof inventoryPatchSchema>) =>
       fetchAPI(`/inventory/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(updates),
@@ -77,12 +101,12 @@ export const api = {
 
   equipment: {
     getAll: () => fetchAPI('/equipment'),
-    create: (data: any) =>
+    create: (data: z.input<typeof createEquipmentSchema>) =>
       fetchAPI('/equipment', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, updates: any) =>
+    update: (id: string, updates: z.input<typeof equipmentPatchSchema>) =>
       fetchAPI(`/equipment/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(updates),
@@ -94,12 +118,12 @@ export const api = {
   checklists: {
     getByType: (listType?: string) =>
       fetchAPI(`/checklists${listType ? `?listType=${listType}` : ''}`),
-    create: (data: any) =>
+    create: (data: z.input<typeof createChecklistSchema>) =>
       fetchAPI('/checklists', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, updates: any) =>
+    update: (id: string, updates: z.input<typeof checklistPatchSchema>) =>
       fetchAPI(`/checklists/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(updates),
@@ -110,12 +134,12 @@ export const api = {
 
   tasks: {
     getAll: () => fetchAPI('/tasks'),
-    create: (data: any) =>
+    create: (data: z.input<typeof createTaskSchema>) =>
       fetchAPI('/tasks', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, updates: any) =>
+    update: (id: string, updates: z.input<typeof taskPatchSchema>) =>
       fetchAPI(`/tasks/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(updates),
@@ -133,7 +157,7 @@ export const api = {
 
   chat: {
     getAll: () => fetchAPI('/chat'),
-    send: (data: any) =>
+    send: (data: z.input<typeof createChatMessageSchema>) =>
       fetchAPI('/chat', {
         method: 'POST',
         body: JSON.stringify(data),
@@ -142,7 +166,7 @@ export const api = {
 
   timeline: {
     getAll: () => fetchAPI('/timeline'),
-    create: (data: any) =>
+    create: (data: z.input<typeof createTimelineEventSchema>) =>
       fetchAPI('/timeline', {
         method: 'POST',
         body: JSON.stringify(data),
@@ -150,25 +174,25 @@ export const api = {
   },
 
   menu: {
-    getAll: () => fetchAPI('/menu'),
-    create: (data: any) =>
+    getAll: (): Promise<Array<MenuItem & { ingredients: Ingredient[] }>> => fetchAPI('/menu'),
+    create: (data: z.input<typeof createMenuItemSchema>) =>
       fetchAPI('/menu', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, updates: any) =>
+    update: (id: string, updates: z.input<typeof menuPatchSchema>) =>
       fetchAPI(`/menu/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(updates),
       }),
     delete: (id: string) =>
       fetchAPI(`/menu/${id}`, { method: 'DELETE' }),
-    addIngredient: (id: string, data: any) =>
+    addIngredient: (id: string, data: z.input<typeof createIngredientSchema>) =>
       fetchAPI(`/menu/${id}/ingredients`, {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    updateIngredient: (id: string, data: any) =>
+    updateIngredient: (id: string, data: z.input<typeof ingredientPatchSchema>) =>
       fetchAPI(`/ingredients/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(data),
@@ -187,7 +211,7 @@ export const api = {
   },
 
   admin: {
-    createUser: (data: any) =>
+    createUser: (data: z.input<typeof adminCreateUserSchema>) =>
       fetchAPI('/users/create', {
         method: 'POST',
         body: JSON.stringify(data),

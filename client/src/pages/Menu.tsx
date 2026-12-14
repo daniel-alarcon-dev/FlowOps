@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
-import { useStore, type MenuItem, type MeasurementUnit } from '@/lib/store';
+import { useStore } from '@/lib/store';
+import { isUnit, UNITS } from '@shared/access';
+import type { Ingredient, Inventory, MenuItem } from '@shared/schema';
 import { useMenu, useCreateMenuItem, useUpdateMenuItem, useDeleteMenuItem, useAddIngredient, useUpdateIngredient, useDeleteIngredient, useInventory } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,16 +25,16 @@ export default function Menu() {
 
   // 1. Obtener lista de carpetas
   const folders = useMemo(() => {
-    const categories = new Set(menu.map((item: any) => item.category).filter(Boolean));
-    return Array.from(categories).sort() as string[];
+    const categories = new Set(menu.map((item) => item.category).filter(Boolean));
+    return Array.from(categories).sort();
   }, [menu]);
 
   // 2. Filtrar items
   const displayedItems = useMemo(() => {
     if (currentFolder) {
-      return menu.filter((item: any) => item.category === currentFolder);
+      return menu.filter((item) => item.category === currentFolder);
     }
-    return menu.filter((item: any) => !item.category);
+    return menu.filter((item) => !item.category);
   }, [menu, currentFolder]);
 
   // --- MUTACIONES ---
@@ -59,16 +61,21 @@ export default function Menu() {
 
   // Estados ingredientes
   const [addingIngredientTo, setAddingIngredientTo] = useState<string | null>(null);
-  const [editingIngredient, setEditingIngredient] = useState<{menuId: string, ingId: string} | null>(null);
+  const [editingIngredient, setEditingIngredient] = useState<Ingredient | null>(null);
   const [selectedInventoryId, setSelectedInventoryId] = useState<string | null>(null);
   const [ingName, setIngName] = useState("");
   const [ingQty, setIngQty] = useState("");
-  const [ingUnit, setIngUnit] = useState<MeasurementUnit>("grams");
+  const [ingUnit, setIngUnit] = useState("grams");
   const [ingNotes, setIngNotes] = useState("");
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
 
   const isAdmin = currentUser?.isSystemAdmin === true;
   const canManageMenu = currentUser?.role === 'manager' || isAdmin;
+  const ingredientQuantity = Number(ingQty);
+  const quantityUnchanged = editingIngredient != null && ingQty === String(editingIngredient.quantity);
+  const canSaveIngredient = ingName.trim().length > 0
+    && (quantityUnchanged || (Number.isFinite(ingredientQuantity) && ingredientQuantity > 0))
+    && (isUnit(ingUnit) || ingUnit === editingIngredient?.unit);
 
   // --- HANDLERS CARPETAS ---
 
@@ -77,7 +84,7 @@ export default function Menu() {
       setIsRenamingFolder(false); return;
     }
     // Buscar platos en esta categoría
-    const dishesToUpdate = menu.filter((d: any) => d.category === editingFolder);
+    const dishesToUpdate = menu.filter((d) => d.category === editingFolder);
     
     // Actualizar uno a uno
     for (const dish of dishesToUpdate) {
@@ -94,7 +101,7 @@ export default function Menu() {
   const performDeleteFolder = async () => {
     if (!deletingFolder) return;
     // Buscar platos en esta categoría
-    const dishesToDelete = menu.filter((d: any) => d.category === deletingFolder);
+    const dishesToDelete = menu.filter((d) => d.category === deletingFolder);
     
     // Borrar uno a uno
     for (const dish of dishesToDelete) {
@@ -125,7 +132,7 @@ export default function Menu() {
     }
   };
 
-  const openEditDish = (dish: any) => {
+  const openEditDish = (dish: MenuItem) => {
     setEditingDish(dish.id);
     setEditDishName(dish.name);
     setEditDishCategory(dish.category);
@@ -144,30 +151,43 @@ export default function Menu() {
     setIngName(""); setIngQty(""); setIngUnit("grams"); setIngNotes(""); setSelectedInventoryId(null);
   };
 
-  const openEditIngredient = (menuId: string, ing: any) => {
-    setEditingIngredient({ menuId, ingId: ing.id });
+  const openEditIngredient = (ing: Ingredient) => {
+    setEditingIngredient(ing);
     setIngName(ing.name); setIngQty(ing.quantity.toString()); setIngUnit(ing.unit); setIngNotes(ing.notes || "");
     setSelectedInventoryId(ing.inventoryItemId || null);
   };
 
   const handleSaveIngredient = () => {
-    const quantity = parseFloat(ingQty);
-    if (!ingName || isNaN(quantity)) return;
-    const ingredientData = { name: ingName, quantity, unit: ingUnit, notes: ingNotes || undefined, inventoryItemId: selectedInventoryId || undefined };
+    if (!canSaveIngredient) return;
+    const unit = isUnit(ingUnit) ? ingUnit : undefined;
+    const data = { name: ingName, notes: ingNotes || null };
+    const onError = (error: Error) => {
+      toast({ title: "Could not save ingredient", description: error.message, variant: "destructive" });
+    };
 
     if (editingIngredient) {
-      updateIngredientMutation.mutate({ id: editingIngredient.ingId, data: ingredientData });
-      setEditingIngredient(null);
-    } else if (addingIngredientTo) {
-      addIngredientMutation.mutate({ id: addingIngredientTo, data: ingredientData });
-      setAddingIngredientTo(null);
+      updateIngredientMutation.mutate({ id: editingIngredient.id, data: {
+        ...data,
+        quantity: quantityUnchanged ? undefined : ingredientQuantity,
+        unit,
+        inventoryItemId: selectedInventoryId === editingIngredient.inventoryItemId ? undefined : selectedInventoryId,
+      } }, {
+        onError,
+        onSuccess: () => setEditingIngredient(null),
+      });
+    } else if (addingIngredientTo && unit) {
+      addIngredientMutation.mutate({ id: addingIngredientTo, data: {
+        ...data, unit, quantity: ingredientQuantity, inventoryItemId: selectedInventoryId,
+      } }, {
+        onError,
+        onSuccess: () => setAddingIngredientTo(null),
+      });
     }
-    setSelectedInventoryId(null);
   };
 
   const handleDeleteIngredient = () => {
     if (editingIngredient) {
-      deleteIngredientMutation.mutate(editingIngredient.ingId);
+      deleteIngredientMutation.mutate(editingIngredient.id);
       setEditingIngredient(null);
     }
   };
@@ -214,7 +234,7 @@ export default function Menu() {
 
                 <div className="w-12 h-12 rounded-full bg-teal-500/10 text-teal-400 flex items-center justify-center"><Folder className="w-6 h-6" /></div>
                 <span className="font-bold text-white truncate w-full text-center">{folderName}</span>
-                <span className="text-[10px] text-muted-foreground uppercase bg-white/5 px-2 py-0.5 rounded-full">{menu.filter((i:any) => i.category === folderName).length} items</span>
+                <span className="text-[10px] text-muted-foreground uppercase bg-white/5 px-2 py-0.5 rounded-full">{menu.filter((item) => item.category === folderName).length} items</span>
               </motion.div>
             ))}
             
@@ -228,7 +248,7 @@ export default function Menu() {
       </div>
 
       <div className="space-y-4">
-        {displayedItems.map((dish: MenuItem, idx: number) => (
+        {displayedItems.map((dish, idx) => (
           <motion.div key={dish.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.05 }} className="bg-card rounded-[24px] border border-white/[0.04] overflow-hidden group">
             <div onClick={() => toggleExpand(dish.id)} className="p-5 flex items-center justify-between cursor-pointer hover:bg-white/5 transition-colors relative">
                {canManageMenu && (
@@ -253,7 +273,7 @@ export default function Menu() {
                          <div className="flex-1"><span className="font-semibold text-white">{ing.name}</span>{ing.notes && <p className="text-xs text-muted-foreground italic mt-0.5">"{ing.notes}"</p>}</div>
                          <div className="flex items-center gap-3">
                            <div className="text-right"><span className="text-lg font-bold text-flow-green">{ing.quantity}</span><span className="text-xs text-muted-foreground uppercase ml-1 font-medium">{ing.unit}</span></div>
-                           {canManageMenu && <button onClick={() => openEditIngredient(dish.id, ing)} className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4" /></button>}
+                           {canManageMenu && <button onClick={() => openEditIngredient(ing)} className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4" /></button>}
                          </div>
                       </div>
                     ))}
@@ -317,21 +337,29 @@ export default function Menu() {
             <div>
               <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Select from Inventory</label>
               <select className="w-full h-10 rounded-md border border-white/10 bg-black/20 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-ring"
-                onChange={(e) => { const item = inventory.find((i:any) => i.id === e.target.value); if(item) { setIngName(item.name); setSelectedInventoryId(item.id); setIngUnit(item.unit); } }}
+                onChange={(e) => {
+                  const item: Inventory | undefined = inventory.find((entry: Inventory) => entry.id === e.target.value);
+                  setSelectedInventoryId(item?.id ?? null);
+                  if (item) {
+                    setIngName(item.name);
+                    setIngUnit(item.unit ?? "units");
+                  }
+                }}
                 value={selectedInventoryId || ""}
               >
                 <option value="">-- Select or type below --</option>
-                {inventory.map((item:any) => <option key={item.id} value={item.id}>{item.emoji} {item.name}</option>)}
+                {inventory.map((item: Inventory) => <option key={item.id} value={item.id}>{item.emoji} {item.name}</option>)}
               </select>
               <div className="mt-2"><Input value={ingName} onChange={(e) => setIngName(e.target.value)} placeholder="Or type manually..." className="bg-black/20 border-white/10 h-8 text-xs" /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
                <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Quantity</label><Input type="number" value={ingQty} onChange={(e) => setIngQty(e.target.value)} className="bg-black/20 border-white/10"/></div>
                <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Unit</label>
-                <Select value={ingUnit} onValueChange={(v: MeasurementUnit) => setIngUnit(v)}>
+                <Select value={ingUnit} onValueChange={setIngUnit}>
                   <SelectTrigger className="bg-black/20 border-white/10"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
-                    {['grams','kg','oz','lb','cups','bowls','tablespoons','pieces'].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                    {ingUnit && !isUnit(ingUnit) && <SelectItem value={ingUnit}>{ingUnit}</SelectItem>}
+                    {UNITS.map((unit) => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}
                   </SelectContent>
                 </Select>
                </div>
@@ -340,7 +368,13 @@ export default function Menu() {
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
              {editingIngredient && <Button variant="ghost" onClick={handleDeleteIngredient} className="text-flow-red hover:bg-flow-red/10"><Trash2 className="w-4 h-4 mr-2" />Delete</Button>}
-            <Button onClick={handleSaveIngredient} className="w-full bg-flow-green text-black font-bold">{editingIngredient ? 'Update' : 'Add'}</Button>
+            <Button
+              onClick={handleSaveIngredient}
+              disabled={!canSaveIngredient || addIngredientMutation.isPending || updateIngredientMutation.isPending}
+              className="w-full bg-flow-green text-black font-bold"
+            >
+              {editingIngredient ? 'Update' : 'Add'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
