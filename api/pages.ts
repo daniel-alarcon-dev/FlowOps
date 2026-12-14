@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import { and, desc, eq, inArray, lt, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import {
   ingredients, inventoryLogs, notifications, taskCompletions, timelineEvents,
   type Ingredient, type InventoryLog, type Notification, type TaskCompletion, type TimelineEvent,
@@ -14,11 +14,6 @@ const TASK_HISTORY_LIMIT = 20;
 export interface ListPage {
   limit: number;
   before?: string;
-}
-
-interface Cursor {
-  at: Date;
-  id: string;
 }
 
 function httpError(status: number, message: string): Error {
@@ -48,22 +43,28 @@ export function readListPage(req: Request): ListPage {
   return { limit, before: beforeValue };
 }
 
-function olderThan(dateColumn: AnyColumn, idColumn: AnyColumn, cursor: Cursor): SQL {
-  return or(
-    lt(dateColumn, cursor.at),
-    and(eq(dateColumn, cursor.at), lt(idColumn, cursor.id)),
-  ) ?? sql`false`;
+/**
+ * Compare against the cursor row inside Postgres. A JS Date drops microseconds,
+ * so a tie on the stored timestamp would fall out of both `<` and `=`.
+ */
+function olderThan(dateColumn: AnyColumn, idColumn: AnyColumn, beforeId: string): SQL {
+  return sql`(${dateColumn}, ${idColumn}) < (
+    SELECT ${dateColumn}, ${idColumn}
+    FROM ${dateColumn.table}
+    WHERE ${eq(idColumn, beforeId)}
+  )`;
 }
 
 async function pageDescending<T>(
   page: ListPage,
-  loadCursor: (id: string) => Promise<Cursor | undefined>,
-  loadRows: (cursor: Cursor | undefined) => Promise<T[]>,
+  isVisible: (beforeId: string) => Promise<boolean>,
+  loadRows: (beforeId: string | undefined) => Promise<T[]>,
 ): Promise<T[]> {
   if (!page.before) return loadRows(undefined);
-  const cursor = await loadCursor(page.before);
-  if (!cursor) throw httpError(400, "before does not match a visible row");
-  return loadRows(cursor);
+  if (!(await isVisible(page.before))) {
+    throw httpError(400, "before does not match a visible row");
+  }
+  return loadRows(page.before);
 }
 
 export function listTimeline(establishment: string | undefined, page: ListPage): Promise<TimelineEvent[]> {
@@ -71,14 +72,14 @@ export function listTimeline(establishment: string | undefined, page: ListPage):
   return pageDescending(
     page,
     async (id) => {
-      const [row] = await db.select({ id: timelineEvents.id, at: timelineEvents.timestamp })
+      const [row] = await db.select({ id: timelineEvents.id })
         .from(timelineEvents)
         .where(and(scope, eq(timelineEvents.id, id)))
         .limit(1);
-      return row;
+      return row !== undefined;
     },
-    (cursor) => db.select().from(timelineEvents)
-      .where(and(scope, cursor ? olderThan(timelineEvents.timestamp, timelineEvents.id, cursor) : undefined))
+    (beforeId) => db.select().from(timelineEvents)
+      .where(and(scope, beforeId ? olderThan(timelineEvents.timestamp, timelineEvents.id, beforeId) : undefined))
       .orderBy(desc(timelineEvents.timestamp), desc(timelineEvents.id))
       .limit(page.limit),
   );
@@ -89,14 +90,14 @@ export function listInventoryLogs(establishment: string | undefined, page: ListP
   return pageDescending(
     page,
     async (id) => {
-      const [row] = await db.select({ id: inventoryLogs.id, at: inventoryLogs.date })
+      const [row] = await db.select({ id: inventoryLogs.id })
         .from(inventoryLogs)
         .where(and(scope, eq(inventoryLogs.id, id)))
         .limit(1);
-      return row;
+      return row !== undefined;
     },
-    (cursor) => db.select().from(inventoryLogs)
-      .where(and(scope, cursor ? olderThan(inventoryLogs.date, inventoryLogs.id, cursor) : undefined))
+    (beforeId) => db.select().from(inventoryLogs)
+      .where(and(scope, beforeId ? olderThan(inventoryLogs.date, inventoryLogs.id, beforeId) : undefined))
       .orderBy(desc(inventoryLogs.date), desc(inventoryLogs.id))
       .limit(page.limit),
   );
@@ -107,14 +108,14 @@ export function listNotifications(recipientId: string, page: ListPage): Promise<
   return pageDescending(
     page,
     async (id) => {
-      const [row] = await db.select({ id: notifications.id, at: notifications.createdAt })
+      const [row] = await db.select({ id: notifications.id })
         .from(notifications)
         .where(and(scope, eq(notifications.id, id)))
         .limit(1);
-      return row;
+      return row !== undefined;
     },
-    (cursor) => db.select().from(notifications)
-      .where(and(scope, cursor ? olderThan(notifications.createdAt, notifications.id, cursor) : undefined))
+    (beforeId) => db.select().from(notifications)
+      .where(and(scope, beforeId ? olderThan(notifications.createdAt, notifications.id, beforeId) : undefined))
       .orderBy(desc(notifications.createdAt), desc(notifications.id))
       .limit(page.limit),
   );
@@ -125,14 +126,14 @@ export function listTaskCompletions(taskId: string, page: ListPage): Promise<Tas
   return pageDescending(
     page,
     async (id) => {
-      const [row] = await db.select({ id: taskCompletions.id, at: taskCompletions.completedAt })
+      const [row] = await db.select({ id: taskCompletions.id })
         .from(taskCompletions)
         .where(and(scope, eq(taskCompletions.id, id)))
         .limit(1);
-      return row;
+      return row !== undefined;
     },
-    (cursor) => db.select().from(taskCompletions)
-      .where(and(scope, cursor ? olderThan(taskCompletions.completedAt, taskCompletions.id, cursor) : undefined))
+    (beforeId) => db.select().from(taskCompletions)
+      .where(and(scope, beforeId ? olderThan(taskCompletions.completedAt, taskCompletions.id, beforeId) : undefined))
       .orderBy(desc(taskCompletions.completedAt), desc(taskCompletions.id))
       .limit(page.limit),
   );

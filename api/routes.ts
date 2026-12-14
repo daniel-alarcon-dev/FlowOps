@@ -1197,8 +1197,8 @@ export async function registerRoutes(app: Express): Promise<void> {
       .orderBy(desc(sales.date))
       .limit(500);
 
-    // UTC calendar day, independent of the database session time zone.
-    const saleDay = sql<string>`to_char((${sales.date} AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+    // Stored timestamps are UTC wall time. Group on the Denver calendar day.
+    const saleDay = sql<string>`to_char((${sales.date} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Denver', 'YYYY-MM-DD')`;
     const grouped = await db.select({
       date: saleDay,
       menuItemId: sales.menuItemId,
@@ -1255,17 +1255,19 @@ export async function registerRoutes(app: Express): Promise<void> {
               error.statusCode = 400;
               throw error;
             }
-            const nextQuantity = Number(item.quantity ?? 0) - used;
-            if (nextQuantity < 0) {
+            const [updated] = await tx.update(inventory).set({
+              quantity: sql`${inventory.quantity} - ${used}`,
+              lastUpdated: new Date(),
+              updatedBy: actor.name,
+            }).where(and(
+              eq(inventory.id, item.id),
+              gte(inventory.quantity, used),
+            )).returning({ id: inventory.id });
+            if (!updated) {
               const error = new Error(`Not enough ${item.name}`) as Error & { statusCode: number };
               error.statusCode = 409;
               throw error;
             }
-            await tx.update(inventory).set({
-              quantity: nextQuantity,
-              lastUpdated: new Date(),
-              updatedBy: actor.name,
-            }).where(eq(inventory.id, item.id));
             await tx.insert(inventoryLogs).values({
               itemName: item.name,
               change: -used,

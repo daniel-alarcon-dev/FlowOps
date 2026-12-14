@@ -2,7 +2,8 @@ import bcrypt from "bcrypt";
 import request from "supertest";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sales, timelineEvents, users } from "@shared/schema";
+import { eq } from "drizzle-orm";
+import { ingredients, inventory, menuItems, sales, timelineEvents, users } from "@shared/schema";
 import { createApp } from "../app";
 import { db, pool } from "../db";
 import type { Express } from "express";
@@ -75,6 +76,25 @@ describe("list limits", () => {
     await editor.get("/api/timeline?before=missing-row").expect(400);
   });
 
+  it("keeps rows that share a microsecond timestamp when the page splits the tie", async () => {
+    const editor = await login();
+    await db.delete(timelineEvents);
+    await pool.query(`
+      INSERT INTO timeline_events (id, text, establishment, author, author_role, type, timestamp)
+      VALUES
+        ('tie-1', 'Tie 1', $1, 'Lists Editor', 'manager', 'info', TIMESTAMP '2026-06-01 12:00:00.123456'),
+        ('tie-2', 'Tie 2', $1, 'Lists Editor', 'manager', 'info', TIMESTAMP '2026-06-01 12:00:00.123456'),
+        ('tie-3', 'Tie 3', $1, 'Lists Editor', 'manager', 'info', TIMESTAMP '2026-06-01 12:00:00.123456'),
+        ('tie-4', 'Tie 4', $1, 'Lists Editor', 'manager', 'info', TIMESTAMP '2026-06-01 12:00:00.123456')
+    `, [BISON]);
+
+    const first = await editor.get("/api/timeline?limit=2").expect(200);
+    expect(first.body.map((event: { text: string }) => event.text)).toEqual(["Tie 4", "Tie 3"]);
+
+    const rest = await editor.get(`/api/timeline?limit=2&before=${first.body[1].id}`).expect(200);
+    expect(rest.body.map((event: { text: string }) => event.text)).toEqual(["Tie 2", "Tie 1"]);
+  });
+
   it("sums every sale in SQL, including rows past the 500-row list", async () => {
     const editor = await login();
     await db.insert(sales).values([
@@ -86,7 +106,8 @@ describe("list limits", () => {
       {
         quantitySold: 7,
         establishment: BISON,
-        date: new Date(Date.UTC(2026, 0, 1, 12)),
+        // 06:30 UTC is still 1 Jan in Denver (MST), and already 2 Jan in UTC.
+        date: new Date(Date.UTC(2026, 0, 2, 6, 30)),
       },
     ]);
 
@@ -99,6 +120,45 @@ describe("list limits", () => {
     ]);
     const total = body.daily.reduce((sum: number, row: { quantity: number }) => sum + row.quantity, 0);
     expect(total).toBe(507);
+  });
+
+  it("lets only one of two parallel sales take the last unit", async () => {
+    const [stockItem] = await db.insert(inventory).values({
+      name: "Last bun",
+      emoji: "🍞",
+      quantity: 1,
+      unit: "units",
+      updatedBy: "Lists Editor",
+      establishment: BISON,
+    }).returning();
+    const [menu] = await db.insert(menuItems).values({
+      name: "Burger",
+      category: "Lunch",
+      establishment: BISON,
+    }).returning();
+    await db.insert(ingredients).values({
+      menuItemId: menu.id,
+      inventoryItemId: stockItem.id,
+      name: "Bun",
+      quantity: 1,
+      unit: "units",
+    });
+
+    const [sellerA, sellerB] = await Promise.all([login(), login()]);
+    const [first, second] = await Promise.all([
+      sellerA.post("/api/sales").send({ menuItemId: menu.id, quantitySold: 1 }),
+      sellerB.post("/api/sales").send({ menuItemId: menu.id, quantitySold: 1 }),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([201, 409]);
+    const rejected = first.status === 409 ? first : second;
+    expect(rejected.body.message).toBe("Not enough Last bun");
+
+    const [remaining] = await db.select({ quantity: inventory.quantity })
+      .from(inventory)
+      .where(eq(inventory.id, stockItem.id));
+    expect(remaining?.quantity).toBe(0);
+    const recorded = await db.select({ id: sales.id }).from(sales).where(eq(sales.menuItemId, menu.id));
+    expect(recorded).toHaveLength(1);
   });
 
   it("records one timeline event when inventory, equipment, or a menu item is removed", async () => {

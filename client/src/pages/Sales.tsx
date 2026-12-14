@@ -18,20 +18,37 @@ import {
   ComposedChart, Line, Legend 
 } from 'recharts';
 import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
 
-function utcMonthKeys(anchor = new Date()): string[] {
-  const year = anchor.getUTCFullYear();
-  const month = anchor.getUTCMonth();
-  const count = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const monthText = String(month + 1).padStart(2, "0");
+const SALES_TIME_ZONE = "America/Denver";
+
+function zonedParts(value: Date): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: SALES_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const read = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
+  return { year: read("year"), month: read("month"), day: read("day") };
+}
+
+function denverMonthKeys(anchor = new Date()): string[] {
+  const { year, month } = zonedParts(anchor);
+  const count = new Date(year, month, 0).getDate();
+  const monthText = String(month).padStart(2, "0");
   return Array.from({ length: count }, (_, index) => `${year}-${monthText}-${String(index + 1).padStart(2, "0")}`);
+}
+
+function denverMonthPrefix(value: string | Date): string {
+  const { year, month } = zonedParts(new Date(value));
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 function calendarDate(isoDay: string): Date {
   const [year, month, day] = isoDay.split("-").map(Number);
   return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
 }
-import { cn } from '@/lib/utils';
 
 
 export default function Sales() {
@@ -65,11 +82,11 @@ export default function Sales() {
     return menu.filter((item: any) => !item.category);
   }, [menu, currentFolder]);
 
-  const monthKeys = useMemo(() => utcMonthKeys(), []);
+  const monthKeys = useMemo(() => denverMonthKeys(), []);
   const monthPrefix = monthKeys[0]?.slice(0, 7) ?? "";
 
   const currentMonthSalesList = useMemo(() => {
-    return salesHistory.filter((sale) => sale.date.slice(0, 7) === monthPrefix);
+    return salesHistory.filter((sale) => denverMonthPrefix(sale.date) === monthPrefix);
   }, [salesHistory, monthPrefix]);
 
   const generalChartData = useMemo(() => {
@@ -135,7 +152,7 @@ export default function Sales() {
         const tableData = inventoryLogs.map((log: any) => [formatTime(log.date), log.itemName, log.change > 0 ? `+${log.change}` : log.change, log.reason, log.user]);
         autoTable(doc, { head: [['Date', 'Stock Item', 'Adjustment', 'Reason', 'User']], body: tableData, startY: 40 });
     }
-    doc.save(`Report_${format(new Date(), 'yyyy-MM')}.pdf`);
+    doc.save(`Report_${monthPrefix}.pdf`);
   };
 
   const handleSubmit = async () => {
@@ -161,7 +178,7 @@ export default function Sales() {
             <div className="p-5 border-b border-white/5 flex flex-col gap-4">
                 <div className="flex items-center gap-2">
                     <div className="p-2 bg-purple-500/10 rounded-lg text-purple-400"><LineChart className="w-5 h-5" /></div>
-                    <div><h3 className="font-bold text-white">Dish Performance</h3><p className="text-xs text-muted-foreground">Sales & Usage for {format(new Date(), 'MMMM')}</p></div>
+                    <div><h3 className="font-bold text-white">Dish Performance</h3><p className="text-xs text-muted-foreground">Sales & Usage for {new Intl.DateTimeFormat("en-US", { timeZone: SALES_TIME_ZONE, month: "long" }).format(new Date())}</p></div>
                 </div>
                 <div className="relative z-20">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
