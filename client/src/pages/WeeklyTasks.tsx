@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
-import { useChecklists, useTasks, useCreateTask, useDeleteTask, useCreateChecklist, useUpdateChecklist, useDeleteChecklist } from '@/lib/hooks'; 
+import { useChecklists, useTasks, useCreateTask, useDeleteTask, useCreateChecklist, useUpdateChecklist, useDeleteChecklist } from '@/lib/hooks';
+import { ListState } from '@/components/ListState'; 
 import { useStore } from '@/lib/store';
 import type { ChecklistListType } from '@shared/requests';
 import type { ChecklistItem, WeeklyTask } from '@shared/schema';
@@ -51,9 +52,14 @@ export default function WeeklyTasks() {
   const [newTaskText, setNewTaskText] = useState("");
 
   // --- DATOS ---
-  const { data: openingTemplates = [] } = useChecklists("opening");
-  const { data: shiftTemplates = [] } = useChecklists("shift");
-  const { data: closingTemplates = [] } = useChecklists("closing");
+  const openingQuery = useChecklists("opening");
+  const shiftQuery = useChecklists("shift");
+  const closingQuery = useChecklists("closing");
+  const { data: openingTemplates = [] } = openingQuery;
+  const { data: shiftTemplates = [] } = shiftQuery;
+  const { data: closingTemplates = [] } = closingQuery;
+  const listsLoading = openingQuery.isLoading || shiftQuery.isLoading || closingQuery.isLoading;
+  const listsError = openingQuery.isError || shiftQuery.isError || closingQuery.isError;
   const { data: allTasks = [] } = useTasks();
   
   // --- MUTACIONES (Operaciones Diarias) ---
@@ -174,10 +180,7 @@ export default function WeeklyTasks() {
 
         {/* Lista */}
         <div className="p-3 space-y-2 flex-1 overflow-y-auto bg-black/10">
-           {templates.length === 0 && (
-             <div className="text-center py-8 text-muted-foreground opacity-40 text-[10px] uppercase font-bold">Empty List</div>
-           )}
-           
+           <ListState isLoading={false} isError={false} isEmpty={templates.length === 0} emptyLabel="No tasks yet.">
            {templates.map((tpl: any) => {
              const record = getCompletionStatus(tpl.text, categoryId);
              const isCompleted = !!record;
@@ -224,6 +227,7 @@ export default function WeeklyTasks() {
                </motion.div>
              );
            })}
+           </ListState>
         </div>
       </div>
     );
@@ -259,12 +263,22 @@ export default function WeeklyTasks() {
         </div>
       </div>
 
-      {/* GRID DE COLUMNAS */}
+      <ListState
+        isLoading={listsLoading}
+        isError={listsError}
+        errorLabel="Tasks could not be loaded."
+        onRetry={() => {
+          void openingQuery.refetch();
+          void shiftQuery.refetch();
+          void closingQuery.refetch();
+        }}
+      >
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-20">
         <TaskColumn title="Opening" icon={Sun} color="text-blue-400" bg="bg-blue-500/10" templates={openingTemplates} categoryId="Opening" />
         <TaskColumn title="Shift" icon={Clock} color="text-orange-400" bg="bg-orange-500/10" templates={shiftTemplates} categoryId="Shift" />
         <TaskColumn title="Closing" icon={Moon} color="text-purple-400" bg="bg-purple-500/10" templates={closingTemplates} categoryId="Closing" />
       </div>
+      </ListState>
 
       {/* MODAL DETALLES / EDICIÓN / COMPLETADO */}
       <Dialog open={!!viewingTask} onOpenChange={() => setViewingTask(null)}>

@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { UserRole } from "@shared/access";
-import type { Ingredient, Inventory, MenuItem } from "@shared/schema";
+import type { Ingredient, Inventory, InventoryLog, MenuItem, TimelineEvent } from "@shared/schema";
 import type {
   adminCreateUserSchema,
   checklistPatchSchema,
@@ -11,7 +11,6 @@ import type {
   createInventorySchema,
   createMenuItemSchema,
   createTaskSchema,
-  createTimelineEventSchema,
   equipmentPatchSchema,
   ingredientPatchSchema,
   inventoryPatchSchema,
@@ -23,6 +22,13 @@ import type {
 import type { User } from "./store";
 
 const API_BASE = '/api';
+export const LIST_PAGE_SIZE = 50;
+
+function listQuery(before?: string): string {
+  const params = new URLSearchParams({ limit: String(LIST_PAGE_SIZE) });
+  if (before) params.set("before", before);
+  return params.toString();
+}
 
 async function fetchAPI(endpoint: string, options?: RequestInit) {
   const response = await fetch(`${API_BASE}${endpoint}`, {
@@ -165,12 +171,13 @@ export const api = {
   },
 
   timeline: {
-    getAll: () => fetchAPI('/timeline'),
-    create: (data: z.input<typeof createTimelineEventSchema>) =>
-      fetchAPI('/timeline', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }),
+    getPage: (before?: string): Promise<TimelineEvent[]> =>
+      fetchAPI(`/timeline?${listQuery(before)}`),
+  },
+
+  inventoryLogs: {
+    getPage: (before?: string): Promise<InventoryLog[]> =>
+      fetchAPI(`/inventory-logs?${listQuery(before)}`),
   },
 
   menu: {

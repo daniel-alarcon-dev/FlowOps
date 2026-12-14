@@ -301,14 +301,27 @@ it("gives admins inventory logs from both sites and limits other accounts to the
   }
 });
 
-it("keeps inventory log references within the author's establishment", async () => {
+it("writes the new-item log on the server and rejects a client-written log", async () => {
   const manager = await login("managerA");
-  const path = "/api/inventory-logs";
-  const log = { itemName: "Flour", change: 1, reason: "Test" };
-  await manager.post(path).send({ ...log, inventoryItemId: ids.otherInventory }).expect(404);
-  await manager.post(path).send({ ...log, inventoryItemId: ids.inventory }).expect(201);
-  const { body } = await manager.get(path).expect(200);
-  expect(body).toMatchObject([{ establishment: SITE_A, inventoryItemId: ids.inventory }]);
+  await manager.post("/api/inventory-logs").send({
+    itemName: "Flour", change: 1, reason: "Test", inventoryItemId: ids.otherInventory,
+  }).expect(404);
+  await manager.post("/api/timeline").send({ text: "Delivery arrived", type: "info" }).expect(404);
+
+  const created = await manager.post("/api/inventory").send({
+    name: "Rice", emoji: "🍚", quantity: 4, unit: "kg",
+  }).expect(201);
+  const { body } = await manager.get("/api/inventory-logs").expect(200);
+  expect(body).toEqual([
+    expect.objectContaining({
+      itemName: "Rice",
+      change: 4,
+      reason: "New Item",
+      user: "managerA",
+      establishment: SITE_A,
+      inventoryItemId: created.body.id,
+    }),
+  ]);
 });
 
 it("does not deduct stock at another site when a legacy recipe has a mismatched reference", async () => {
@@ -343,9 +356,7 @@ describe("strict write requests", () => {
     { path: "/api/checklists", body: { text: "Open kitchen", listType: "opening" } },
     { path: "/api/tasks", body: { text: "Clean freezer", assignedTo: "Team", completed: true } },
     { path: "/api/chat", body: { text: "Delivery arrived" } },
-    { path: "/api/timeline", body: { text: "Delivery arrived", type: "info" } },
     { path: "/api/menu", body: { name: "Sandwich", category: "Lunch" } },
-    { path: "/api/inventory-logs", body: { itemName: "Stock", change: 0, reason: "New Item" } },
   ];
 
   it.each(siteWrites)("$path rejects extra fields and non-admin establishment overrides", async ({ path, body }) => {

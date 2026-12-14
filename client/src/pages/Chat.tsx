@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
-import { useChat, useSendMessage } from '@/lib/hooks'; 
+import { useChat, useSendMessage } from '@/lib/hooks';
+import { ListState } from '@/components/ListState'; 
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,7 +44,7 @@ export default function Chat() {
   const { toast } = useToast();
   
   // 1. CONEXIÓN CON BASE DE DATOS
-  const { data: messages = [], isLoading } = useChat(); 
+  const { data: messages = [], isLoading, isError, refetch } = useChat(); 
   const sendMessageMutation = useSendMessage();
 
   const [newMessage, setNewMessage] = useState('');
@@ -122,14 +123,14 @@ export default function Chat() {
         
         {/* === MESSAGES AREA === */}
         <ScrollArea className="flex-1 pr-4 -mr-4 pb-2">
-          {isLoading ? (
-             <div className="h-full flex items-center justify-center text-muted-foreground text-sm">Loading history...</div>
-          ) : messages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-muted-foreground opacity-30">
-                <Send className="w-12 h-12 mb-2" />
-                <p>No messages yet.</p>
-            </div>
-          ) : (
+          <ListState
+            isLoading={isLoading}
+            isError={isError}
+            isEmpty={messages.length === 0}
+            emptyLabel="No messages yet."
+            errorLabel="Chat could not be loaded."
+            onRetry={() => { void refetch(); }}
+          >
             <div className="space-y-6 py-4">
                 {messages.map((msg: any) => {
                     const isCurrentUser = msg.sender === currentUser?.name;
@@ -183,7 +184,7 @@ export default function Chat() {
                 })}
                 <div ref={scrollRef} />
             </div>
-          )}
+          </ListState>
         </ScrollArea>
 
         {/* === BOTTOM AREA === */}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
 import { useTimeline } from '@/lib/hooks';
+import { ListState, LoadMore } from '@/components/ListState';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns'; // <-- CORREGIDO: Ya no necesitamos parseISO
 import { Camera } from 'lucide-react';
@@ -11,7 +12,8 @@ import type { TimelineEvent } from "@shared/schema";
 
 export default function Timeline() {
   const { currentUser } = useStore();
-  const { data: timeline = [] } = useTimeline();
+  const { data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useTimeline();
+  const timeline = data?.pages.flat() ?? [];
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
 
   // Only managers can see all details
@@ -19,6 +21,14 @@ export default function Timeline() {
 
   return (
     <Layout title="Timeline">
+      <ListState
+        isLoading={isLoading}
+        isError={isError}
+        isEmpty={timeline.length === 0}
+        emptyLabel="No events yet."
+        errorLabel="Timeline could not be loaded."
+        onRetry={() => { void refetch(); }}
+      >
       <div className="relative space-y-8 pl-2 before:absolute before:left-[19px] before:top-2 before:bottom-4 before:w-[2px] before:bg-white/[0.06]">
         {timeline.map((event: TimelineEvent, i: number) => {
           // CORREGIDO: event.timestamp ya es un Date, no usamos parseISO
@@ -83,6 +93,8 @@ export default function Timeline() {
           );
         })}
       </div>
+      </ListState>
+      <LoadMore hidden={!hasNextPage} pending={isFetchingNextPage} onClick={() => { void fetchNextPage(); }} />
 
       {/* Photo Viewer */}
       <Dialog open={!!selectedPhoto} onOpenChange={(open) => !open && setSelectedPhoto(null)}>

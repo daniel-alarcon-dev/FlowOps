@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
-import { useInventory, useUpdateInventory, useCreateInventory, useDeleteInventory, useCreateInventoryLog } from '@/lib/hooks';
+import { useInventory, useUpdateInventory, useCreateInventory, useDeleteInventory } from '@/lib/hooks';
+import { ListState } from '@/components/ListState';
 import type { Inventory as InventoryType } from '@shared/schema';
 import { isUnit, UNITS, type Unit } from '@shared/access';
 import { cn } from '@/lib/utils';
@@ -59,7 +60,7 @@ const getAutoEmoji = (name: string): string => {
 export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor?: string }) {
   const { currentUser } = useStore();
   const { toast } = useToast();
-  const { data: rawInventory = [] as InventoryType[] } = useInventory();
+  const { data: rawInventory = [] as InventoryType[], isLoading, isError, refetch } = useInventory();
 
   // --- ESTADOS ---
   const [currentPath, setCurrentPath] = useState<string | null>(null);
@@ -69,7 +70,6 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
   const updateMutation = useUpdateInventory();
   const createMutation = useCreateInventory();
   const deleteMutation = useDeleteInventory();
-  const createLogMutation = useCreateInventoryLog();
 
   // Estados UI
   const [lowCommentItem, setLowCommentItem] = useState<string | null>(null);
@@ -203,17 +203,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
     } else {
       createMutation.mutate({ ...data, category: currentPath || undefined, status: "OK" }, {
         onError,
-        onSuccess: (item) => {
-          createLogMutation.mutate({
-            itemName: item.name,
-            change: item.quantity ?? 0,
-            reason: "New Item",
-            inventoryItemId: item.id,
-          }, {
-            onError: (error) => toast({ title: "Item saved, but log failed", description: error.message, variant: "destructive" }),
-          });
-          closeForm();
-        },
+        onSuccess: () => closeForm(),
       });
     }
   };
@@ -309,7 +299,14 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
          </div>
       </div>
 
-      {/* ⚡ AQUÍ ESTÁ EL CAMBIO CLAVE: mode="wait" y key={currentPath} */}
+      <ListState
+        isLoading={isLoading}
+        isError={isError}
+        isEmpty={itemsInCurrentPath.length === 0 && visibleFolders.length === 0}
+        emptyLabel="Nothing here yet."
+        errorLabel="Inventory could not be loaded."
+        onRetry={() => { void refetch(); }}
+      >
       <AnimatePresence mode="wait">
         <motion.div
             key={currentPath || 'root'} // Esto fuerza a que la vista antigua desaparezca ANTES de que la nueva entre
@@ -382,11 +379,9 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                 </div>
             ))}
             
-            {itemsInCurrentPath.length === 0 && visibleFolders.length === 0 && (
-                <div className="text-center py-12 text-muted-foreground opacity-50">Empty here.</div>
-            )}
         </motion.div>
       </AnimatePresence>
+      </ListState>
 
       {/* --- MODALES --- */}
       <Dialog open={!!lowCommentItem} onOpenChange={() => setLowCommentItem(null)}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>Low Stock Note</DialogTitle></DialogHeader><Input autoFocus value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Quantity left..." className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={submitLowComment} className="w-full bg-flow-yellow text-black font-bold">Save</Button></DialogFooter></DialogContent></Dialog>

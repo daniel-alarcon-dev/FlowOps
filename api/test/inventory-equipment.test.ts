@@ -106,9 +106,12 @@ describe("inventory icon and quantity log", () => {
 
     const logs = await editor.get("/api/inventory-logs").expect(200);
     const forItem = logs.body.filter((log: { itemName: string }) => log.itemName === "Lettuce");
-    expect(forItem).toHaveLength(1);
-    expect(forItem[0].change).toBe(5);
-    expect(forItem[0].reason).toBe("Adjustment");
+    const createdLogs = forItem.filter((log: { reason: string }) => log.reason === "New Item");
+    const adjustments = forItem.filter((log: { reason: string }) => log.reason === "Adjustment");
+    expect(createdLogs).toHaveLength(1);
+    expect(createdLogs[0].change).toBe(2);
+    expect(adjustments).toHaveLength(1);
+    expect(adjustments[0].change).toBe(5);
   });
 });
 

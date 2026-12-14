@@ -16,11 +16,9 @@ import {
   createInventorySchema,
   createMenuItemSchema,
   createTaskSchema,
-  createTimelineEventSchema,
   emptyBodySchema,
   equipmentPatchSchema,
   ingredientPatchSchema,
-  inventoryLogSchema,
   inventoryPatchSchema,
   loginSchema,
   menuPatchSchema,
@@ -32,14 +30,18 @@ import {
   updateUserWithRoleSchema,
 } from "@shared/requests";
 import { db } from "./db";
-import { eq, and, asc, desc, gte, lte, inArray } from "drizzle-orm";
+import { eq, and, asc, desc, gte, lte, sql, count } from "drizzle-orm";
 import {
   assignableRoles, canAccessEstablishment, canEditUserProfile, canEditUserRoles,
   convertQuantity, hasLowerRank, isGlobalUser,
 } from "@shared/access";
 import { asyncHandler } from "./errors";
 import {
-  users, inventory, inventoryLogs, equipment, checklistItems, weeklyTasks, taskCompletions,
+  ingredientsByMenuItem, listInventoryLogs, listNotifications, listTaskCompletions,
+  listTaskHistory, listTimeline, readListPage,
+} from "./pages";
+import {
+  users, inventory, inventoryLogs, equipment, checklistItems, weeklyTasks,
   timelineEvents, menuItems, ingredients, sales, type User,
 } from "@shared/schema";
 
@@ -142,6 +144,25 @@ function loadIngredientResource(actor: SessionUser, id: string): Promise<Establi
     .where(eq(ingredients.id, id))
     .limit(1);
   return requireResourceInScope(actor, lookup, "Ingredient not found");
+}
+
+type TimelineType = "alert" | "info" | "success" | "warning";
+
+function timelineRow(
+  actor: SessionUser,
+  establishment: string,
+  text: string,
+  type: TimelineType,
+  comment?: string | null,
+) {
+  return {
+    text,
+    establishment,
+    author: actor.name,
+    authorRole: actor.role,
+    type,
+    ...(comment !== undefined ? { comment } : {}),
+  };
 }
 
 async function isLocalInventoryReference(
@@ -499,8 +520,23 @@ export async function registerRoutes(app: Express): Promise<void> {
     const { establishment: requested, ...data } = createInventorySchema.parse(req.body);
     const establishment = establishmentForCreate(actor, requested);
     try {
-      const item = await storage.createInventoryItem({ ...data, establishment, updatedBy: actor.name });
-      await storage.createTimelineEvent({ text: `Added new item: ${item.name}`, establishment: item.establishment, author: actor.name, authorRole: actor.role, type: 'info' });
+      const item = await db.transaction(async (tx) => {
+        const [created] = await tx.insert(inventory).values({
+          ...data, establishment, updatedBy: actor.name,
+        }).returning();
+        await tx.insert(inventoryLogs).values({
+          itemName: created.name,
+          change: Number(created.quantity ?? 0),
+          reason: "New Item",
+          user: actor.name,
+          establishment: created.establishment,
+          inventoryItemId: created.id,
+        });
+        await tx.insert(timelineEvents).values(timelineRow(
+          actor, created.establishment, `Added new item: ${created.name}`, "info",
+        ));
+        return created;
+      });
 
       res.status(201).json(item);
     } catch {
@@ -518,37 +554,49 @@ export async function registerRoutes(app: Express): Promise<void> {
     }
     const updates = inventoryPatchSchema.parse(req.body);
     try {
-      const item = await storage.updateInventoryItem(id, {
-        ...updates,
-        lastUpdated: new Date(),
-        updatedBy: actor.name,
+      const item = await db.transaction(async (tx) => {
+        const [updated] = await tx.update(inventory).set({
+          ...updates,
+          lastUpdated: new Date(),
+          updatedBy: actor.name,
+        }).where(eq(inventory.id, id)).returning();
+        if (!updated) {
+          throw Object.assign(new Error("Item not found"), { status: 404 });
+        }
+
+        if (updates.quantity !== undefined && updates.quantity !== existing.quantity) {
+          await tx.insert(inventoryLogs).values({
+            itemName: updated.name,
+            change: updates.quantity - Number(existing.quantity ?? 0),
+            reason: "Adjustment",
+            user: actor.name,
+            establishment: existing.establishment,
+            inventoryItemId: updated.id,
+          });
+        }
+
+        if (updates.status === "LOW" || updates.status === "OUT") {
+          await tx.insert(timelineEvents).values(timelineRow(
+            actor,
+            existing.establishment,
+            `${updated.name} marked ${updates.status}`,
+            updates.status === "OUT" ? "alert" : "warning",
+            updates.lowComment ?? null,
+          ));
+        }
+
+        return updated;
       });
-      if (!item) return res.status(404).json({ message: "Item not found" });
-
-      if (updates.quantity !== undefined && updates.quantity !== existing.quantity) {
-        await storage.createInventoryLog({
-          itemName: item.name,
-          change: updates.quantity - Number(existing.quantity ?? 0),
-          reason: "Adjustment",
-          user: actor.name,
-          establishment: existing.establishment,
-          inventoryItemId: item.id,
-        });
-      }
-
-      if (updates.status === "LOW" || updates.status === "OUT") {
-        await storage.createTimelineEvent({
-          text: `${item.name} marked ${updates.status}`,
-          establishment: existing.establishment,
-          author: actor.name,
-          authorRole: actor.role,
-          type: updates.status === "OUT" ? "alert" : "warning",
-          comment: updates.lowComment ?? undefined,
-        });
-      }
 
       res.json(item);
     } catch (error) {
+      const status = typeof error === "object" && error !== null && "status" in error
+        ? Number((error as { status: number }).status)
+        : 500;
+      if (status >= 400 && status < 500) {
+        const message = error instanceof Error ? error.message : "Failed to update inventory item";
+        return res.status(status).json({ message });
+      }
       console.error("Inventory update error:", error);
       res.status(500).json({ message: "Failed to update inventory item" });
     }
@@ -562,32 +610,23 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
       return res.status(404).json({ message: "Item not found" });
     }
-    await storage.deleteInventoryItem(id);
+    await db.transaction(async (tx) => {
+      await tx.delete(inventory).where(eq(inventory.id, id));
+      await tx.insert(timelineEvents).values(timelineRow(
+        actor, existing.establishment, `Removed item: ${existing.name}`, "info",
+      ));
+    });
     res.json({ message: "Inventory item deleted" });
   });
 
   // ==================== INVENTORY LOGS ====================
+  // The client cannot write logs. Creates, quantity changes, and sales insert them.
   app.get("/api/inventory-logs", async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
-
-    const logs = isGlobalUser(actor)
-      ? await storage.getAllInventoryLogs()
-      : await storage.getInventoryLogsByEstablishment(actor.establishment);
+    const page = readListPage(req);
+    const logs = await listInventoryLogs(isGlobalUser(actor) ? undefined : actor.establishment, page);
     res.json(logs);
-  });
-
-  app.post("/api/inventory-logs", async (req: Request, res: Response) => {
-    const actor = req.session.user;
-    if (!actor) return res.status(401).json({ message: "Not authenticated" });
-    const { establishment: requested, ...logData } = inventoryLogSchema.parse(req.body);
-    const establishment = establishmentForCreate(actor, requested);
-    if (!(await isLocalInventoryReference(logData.inventoryItemId, establishment))) {
-      return res.status(404).json({ message: "Inventory item not found" });
-    }
-
-    const log = await storage.createInventoryLog({ ...logData, establishment, user: actor.name });
-    res.status(201).json(log);
   });
 
   // ==================== EQUIPMENT ====================
@@ -653,8 +692,16 @@ export async function registerRoutes(app: Express): Promise<void> {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
-    await loadEstablishmentResource(actor, equipment, id, "Item not found");
-    await storage.deleteEquipmentItem(id);
+    const [existing] = await db.select().from(equipment).where(eq(equipment.id, id)).limit(1);
+    if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
+      return res.status(404).json({ message: "Item not found" });
+    }
+    await db.transaction(async (tx) => {
+      await tx.delete(equipment).where(eq(equipment.id, id));
+      await tx.insert(timelineEvents).values(timelineRow(
+        actor, existing.establishment, `Removed equipment: ${existing.name}`, "info",
+      ));
+    });
     res.json({ message: "Equipment item deleted" });
   });
 
@@ -742,10 +789,7 @@ export async function registerRoutes(app: Express): Promise<void> {
       ? await storage.getAllWeeklyTasks()
       : await storage.getWeeklyTasksByEstablishment(actor.establishment);
 
-    const taskIds = tasks.map((task) => task.id);
-    const historyRows = taskIds.length === 0
-      ? []
-      : await db.select().from(taskCompletions).where(inArray(taskCompletions.taskId, taskIds)).orderBy(desc(taskCompletions.completedAt));
+    const historyRows = await listTaskHistory(tasks.map((task) => task.id));
     const historyByTask = new Map<string, typeof historyRows>();
     for (const row of historyRows) {
       const list = historyByTask.get(row.taskId) ?? [];
@@ -754,7 +798,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     }
     const tasksWithHistory = tasks.map((task) => ({
       ...task,
-      history: (historyByTask.get(task.id) ?? []).slice(0, 20),
+      history: historyByTask.get(task.id) ?? [],
     }));
 
     res.json(tasksWithHistory);
@@ -854,7 +898,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
     await loadEstablishmentResource(actor, weeklyTasks, id, "Task not found");
-    const completions = await storage.getTaskCompletions(id);
+    const completions = await listTaskCompletions(id, readListPage(req));
     res.json(completions);
   });
 
@@ -884,28 +928,12 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
 
   // ==================== TIMELINE ====================
+  // Events are written by the server when something changes. The client only reads them.
   app.get("/api/timeline", async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
-    const events = isGlobalUser(actor)
-      ? await storage.getAllTimelineEvents()
-      : await storage.getTimelineEventsByEstablishment(actor.establishment);
+    const events = await listTimeline(isGlobalUser(actor) ? undefined : actor.establishment, readListPage(req));
     res.json(events);
-  });
-  
-  app.post("/api/timeline", async (req: Request, res: Response) => {
-    const actor = req.session.user;
-    if (!actor) return res.status(401).json({ message: "Not authenticated" });
-    const { establishment: requested, ...data } = createTimelineEventSchema.parse(req.body);
-    const establishment = establishmentForCreate(actor, requested);
-    try {
-      const event = await storage.createTimelineEvent({
-        ...data, establishment, author: actor.name, authorRole: actor.role,
-      });
-      res.status(201).json(event);
-    } catch {
-      res.status(500).json({ message: "Failed to create timeline event" });
-    }
   });
 
   // ==================== MENU ====================
@@ -915,15 +943,8 @@ export async function registerRoutes(app: Express): Promise<void> {
     const items = isGlobalUser(actor)
       ? await storage.getAllMenuItems()
       : await storage.getMenuItemsByEstablishment(actor.establishment);
-    
-    const itemsWithIngredients = await Promise.all(
-      items.map(async (item) => {
-        const ingredients = await storage.getIngredientsByMenuItem(item.id);
-        return { ...item, ingredients };
-      })
-    );
-    
-    res.json(itemsWithIngredients);
+    const grouped = await ingredientsByMenuItem(items.map((item) => item.id));
+    res.json(items.map((item) => ({ ...item, ingredients: grouped.get(item.id) ?? [] })));
   });
   
   app.post("/api/menu", async (req: Request, res: Response) => {
@@ -969,11 +990,19 @@ export async function registerRoutes(app: Express): Promise<void> {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
-    await loadEstablishmentResource(actor, menuItems, id, "Menu item not found");
+    const [existing] = await db.select().from(menuItems).where(eq(menuItems.id, id)).limit(1);
+    if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
+      return res.status(404).json({ message: "Menu item not found" });
+    }
     if (!isSystemAdminUser(actor) && actor.role !== "manager") {
       return res.status(403).json({ message: "Only managers can delete menu items" });
     }
-    await storage.deleteMenuItem(id);
+    await db.transaction(async (tx) => {
+      await tx.delete(menuItems).where(eq(menuItems.id, id));
+      await tx.insert(timelineEvents).values(timelineRow(
+        actor, existing.establishment, `Removed menu item: ${existing.name}`, "info",
+      ));
+    });
     res.json({ message: "Menu item deleted" });
   });
 
@@ -1028,8 +1057,8 @@ export async function registerRoutes(app: Express): Promise<void> {
   // ==================== NOTIFICATIONS ====================
   app.get("/api/notifications", async (req: Request, res: Response) => {
     if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    const notifications = await storage.getNotificationsByRecipient(req.session.user.id);
-    res.json(notifications);
+    const rows = await listNotifications(req.session.user.id, readListPage(req));
+    res.json(rows);
   });
   
   app.get("/api/notifications/count", async (req: Request, res: Response) => {
@@ -1122,20 +1151,23 @@ export async function registerRoutes(app: Express): Promise<void> {
     }
     
     try {
-      const inventoryCount = (await storage.getAllInventory()).length;
-      const equipmentCount = (await storage.getAllEquipment()).length;
-      const usersCount = (await storage.getAllUsers()).length;
-      const checklistsCount = (await storage.getAllChecklistItems()).length;
-      const tasksCount = (await storage.getAllWeeklyTasks()).length;
-      const menuCount = (await storage.getAllMenuItems()).length;
-      
+      const [inventoryRows, equipmentRows, userRows, checklistRows, taskRows, menuRows] = await Promise.all([
+        db.select({ value: count() }).from(inventory),
+        db.select({ value: count() }).from(equipment),
+        db.select({ value: count() }).from(users),
+        db.select({ value: count() }).from(checklistItems),
+        db.select({ value: count() }).from(weeklyTasks),
+        db.select({ value: count() }).from(menuItems),
+      ]);
+      const asCount = (rows: { value: number }[]) => Number(rows[0]?.value ?? 0);
+
       res.json({
-        inventory: inventoryCount,
-        equipment: equipmentCount,
-        users: usersCount,
-        checklists: checklistsCount,
-        tasks: tasksCount,
-        menu: menuCount,
+        inventory: asCount(inventoryRows),
+        equipment: asCount(equipmentRows),
+        users: asCount(userRows),
+        checklists: asCount(checklistRows),
+        tasks: asCount(taskRows),
+        menu: asCount(menuRows),
         environment: process.env.NODE_ENV || 'development'
       });
     } catch (error) {
@@ -1159,20 +1191,34 @@ export async function registerRoutes(app: Express): Promise<void> {
       conditions.push(lte(sales.date, new Date(req.query.to)));
     }
 
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
     const salesHistory = await db.select().from(sales)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .where(where)
       .orderBy(desc(sales.date))
       .limit(500);
 
+    // UTC calendar day, independent of the database session time zone.
+    const saleDay = sql<string>`to_char((${sales.date} AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+    const grouped = await db.select({
+      date: saleDay,
+      menuItemId: sales.menuItemId,
+      quantity: sql<number>`sum(${sales.quantitySold})::int`,
+    }).from(sales)
+      .where(where)
+      .groupBy(saleDay, sales.menuItemId)
+      .orderBy(saleDay);
+
     const totals = new Map<string, number>();
-    for (const sale of salesHistory) {
-      const day = sale.date.toISOString().slice(0, 10);
-      totals.set(day, (totals.get(day) ?? 0) + sale.quantitySold);
-    }
+    const dailyByItem = grouped.map((row) => {
+      const quantity = Number(row.quantity);
+      totals.set(row.date, (totals.get(row.date) ?? 0) + quantity);
+      return { date: row.date, menuItemId: row.menuItemId, quantity };
+    });
 
     res.json({
       sales: salesHistory,
       daily: Array.from(totals.entries()).map(([date, quantity]) => ({ date, quantity })),
+      dailyByItem,
     });
   });
 

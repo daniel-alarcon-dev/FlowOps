@@ -4,9 +4,10 @@ import { useStore } from '@/lib/store';
 import { isPhotoDataUrl, PHOTO_MIME_TYPES } from '@shared/photos';
 import { useToast } from '@/hooks/use-toast';
 import { 
-  useChecklists, useUpdateChecklist, 
+  useUpdateChecklist, 
   useTasks, useCompleteTask, useCreateTask, useDeleteTask, useUsers 
 } from '@/lib/hooks';
+import { ListState } from '@/components/ListState';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -73,7 +74,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
   const [currentDate, setCurrentDate] = useState(new Date());
   
   // --- DATA ---
-  const { data: tasks = [] } = useTasks();
+  const { data: tasks = [], isLoading: tasksLoading, isError: tasksError, refetch: refetchTasks } = useTasks();
   const { data: allUsers = [] } = useUsers();
 
   const activeEmployees = useMemo(() => {
@@ -212,7 +213,12 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
         </Button>
       </div>
 
-      {/* GRID VERTICAL DE LA SEMANA */}
+      <ListState
+        isLoading={tasksLoading}
+        isError={tasksError}
+        errorLabel="Schedule could not be loaded."
+        onRetry={() => { void refetchTasks(); }}
+      >
       <div className="space-y-3 pb-20">
         {calendarDays.map((day) => {
           const isDayToday = isToday(day);
@@ -284,6 +290,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
           );
         })}
       </div>
+      </ListState>
 
       {/* MODAL: DETALLES DEL DÍA */}
       <Dialog open={!!viewingDay && !isAddingTask && !verifyingTask} onOpenChange={(open) => !open && setViewingDay(null)}>

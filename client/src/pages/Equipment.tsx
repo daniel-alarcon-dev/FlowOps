@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useStore, type EquipmentStatus } from '@/lib/store';
 import { useEquipment, useCreateEquipment, useUpdateEquipment, useDeleteEquipment } from '@/lib/hooks';
+import { ListState } from '@/components/ListState';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -17,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 export default function Equipment() {
   const { currentUser } = useStore();
   const { toast } = useToast();
-  const { data: equipmentList = [] } = useEquipment();
+  const { data: equipmentList = [], isLoading, isError, refetch } = useEquipment();
 
   // --- ESTADOS DE NAVEGACIÓN ---
   const [currentFolder, setCurrentFolder] = useState<string | null>(null);
@@ -161,6 +162,14 @@ export default function Equipment() {
         </div>
       </div>
 
+      <ListState
+        isLoading={isLoading}
+        isError={isError}
+        isEmpty={(currentFolder === null && searchQuery.length === 0 && equipmentList.length === 0 && !canEdit) || ((currentFolder !== null || searchQuery.length > 0) && displayedItems.length === 0)}
+        emptyLabel="No equipment here yet."
+        errorLabel="Equipment could not be loaded."
+        onRetry={() => { void refetch(); }}
+      >
       {!currentFolder && !searchQuery && (
           <div className="grid grid-cols-2 gap-4 pb-20">
             {folders.map((folderName: string, idx: number) => {
@@ -247,9 +256,9 @@ export default function Equipment() {
                 </motion.div>
             ))}
             
-            {displayedItems.length === 0 && <div className="text-center py-12 text-muted-foreground opacity-50"><p>No equipment here yet.</p></div>}
         </div>
       )}
+      </ListState>
 
       {/* MODALES */}
       <Dialog open={isAdding} onOpenChange={setIsAdding}>
