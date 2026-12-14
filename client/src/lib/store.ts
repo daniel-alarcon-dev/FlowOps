@@ -1,22 +1,22 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { Establishment, GLOBAL_ESTABLISHMENT, Unit, UserRole } from '@shared/access';
 import { api } from './api';
 import { queryClient } from './queryClient';
 
 export type Status = 'OK' | 'LOW' | 'OUT';
 export type EquipmentStatus = 'Working' | 'Attention' | 'Broken';
-export type UserRole = 'manager' | 'lead' | 'employee';
+export type { Establishment, UserRole };
 export type UserStatus = 'active' | 'pending' | 'removed';
-export type Establishment = 'Bison Den' | 'Trailblazer Café';
 
 export interface User {
   id: string;
   name: string;
-  email: string;
+  email?: string;
   username: string;
   role: UserRole;
   status: UserStatus;
-  establishment: Establishment;
+  establishment: Establishment | typeof GLOBAL_ESTABLISHMENT;
   phoneNumber?: string;
   isSystemAdmin?: boolean;
 }
@@ -88,7 +88,7 @@ export interface TimelineEvent {
   photo?: string;
 }
 
-export type MeasurementUnit = 'grams' | 'oz' | 'cups' | 'bowls' | 'tablespoons' | 'pieces';
+export type MeasurementUnit = Unit;
 
 export interface Ingredient {
   id: string;

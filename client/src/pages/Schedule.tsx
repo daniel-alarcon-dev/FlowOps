@@ -1,6 +1,8 @@
 import { useState, useMemo, useRef } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
+import { isPhotoDataUrl, PHOTO_MIME_TYPES } from '@shared/photos';
+import { useToast } from '@/hooks/use-toast';
 import { 
   useChecklists, useUpdateChecklist, 
   useTasks, useCompleteTask, useCreateTask, useDeleteTask, useUsers 
@@ -22,6 +24,29 @@ import {
   eachDayOfInterval, isSameDay, isToday, parseISO
 } from 'date-fns';
 
+const TASK_PHOTO_MAX_SIDE = 1280;
+const TASK_PHOTO_JPEG_QUALITY = 0.8;
+
+/** Shrink a phone photo before upload so it stays within the server photo limit. */
+async function compressTaskPhoto(file: Blob): Promise<string> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const longestSide = Math.max(bitmap.width, bitmap.height, 1);
+    const scale = Math.min(1, TASK_PHOTO_MAX_SIDE / longestSide);
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable");
+    context.drawImage(bitmap, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", TASK_PHOTO_JPEG_QUALITY);
+  } finally {
+    bitmap.close();
+  }
+}
+
 // --- COMPONENTE MINI PROGRESO CIRCULAR ---
 const CircularProgress = ({ percentage, size = 32, strokeWidth = 3, color = "text-flow-green" }: any) => {
   const radius = (size - strokeWidth) / 2;
@@ -41,6 +66,7 @@ const CircularProgress = ({ percentage, size = 32, strokeWidth = 3, color = "tex
 
 export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?: string }) {
   const { currentUser } = useStore();
+  const { toast } = useToast();
   
   // --- ESTADOS ---
   // Ahora controlamos la "Fecha Actual" para calcular la semana
@@ -133,20 +159,35 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
     deleteTaskMutation.mutate(id);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (ev) => { setPhotoPreview(ev.target?.result as string); };
-      reader.readAsDataURL(file);
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    setPhotoPreview(null);
+    try {
+      const photo = await compressTaskPhoto(file);
+      if (isPhotoDataUrl(photo)) {
+        setPhotoPreview(photo);
+        return;
+      }
+      toast({ title: "Invalid photo", description: "The compressed photo is still too large.", variant: "destructive" });
+    } catch {
+      toast({ title: "Could not read photo", variant: "destructive" });
     }
+  };
+
+  const closePhotoDialog = () => {
+    setVerifyingTask(null);
+    setPhotoPreview(null);
   };
 
   const submitPhotoCompletion = () => {
     if (verifyingTask && photoPreview) {
-      completeTaskMutation.mutate({ id: verifyingTask.id, photo: photoPreview });
-      setVerifyingTask(null);
-      setPhotoPreview(null);
+      completeTaskMutation.mutate({ id: verifyingTask.id, photo: photoPreview }, {
+        onSuccess: closePhotoDialog,
+        onError: (error) => toast({ title: "Could not complete the task", description: error.message, variant: "destructive" }),
+      });
     }
   };
 
@@ -364,16 +405,16 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
       </Dialog>
 
       {/* MODAL: SUBIR FOTO */}
-      <Dialog open={!!verifyingTask} onOpenChange={(open) => !open && setVerifyingTask(null)}>
+      <Dialog open={!!verifyingTask} onOpenChange={(open) => { if (!open) closePhotoDialog(); }}>
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Upload Photo Proof</DialogTitle></DialogHeader>
           <div className="py-4 flex flex-col items-center gap-4">
-             <input type="file" accept="image/*" capture="environment" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
-             <div onClick={() => fileInputRef.current?.click()} className="w-full aspect-video bg-black/40 border-2 border-dashed border-white/20 rounded-xl flex items-center justify-center cursor-pointer overflow-hidden active:scale-95 transition-transform">
-                {photoPreview ? <img src={photoPreview} className="w-full h-full object-cover" /> : <div className="flex flex-col items-center"><Camera className="w-8 h-8 opacity-50 mb-2"/><span className="text-xs opacity-50">Tap to take photo</span></div>}
-             </div>
+             <input type="file" accept={PHOTO_MIME_TYPES.join(",")} capture="environment" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
+             <button type="button" aria-label="Choose task photo" onClick={() => fileInputRef.current?.click()} className="w-full aspect-video bg-black/40 border-2 border-dashed border-white/20 rounded-xl flex items-center justify-center cursor-pointer overflow-hidden active:scale-95 transition-transform">
+                {photoPreview ? <img src={photoPreview} alt="Task photo preview" className="w-full h-full object-cover" /> : <span className="flex flex-col items-center"><Camera className="w-8 h-8 opacity-50 mb-2"/><span className="text-xs opacity-50">Tap to take photo</span></span>}
+             </button>
           </div>
-          <DialogFooter><Button onClick={submitPhotoCompletion} disabled={!photoPreview} className="w-full bg-flow-green text-black font-bold">Save Photo & Complete</Button></DialogFooter>
+          <DialogFooter><Button onClick={submitPhotoCompletion} disabled={!photoPreview || completeTaskMutation.isPending} className="w-full bg-flow-green text-black font-bold">Save Photo & Complete</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

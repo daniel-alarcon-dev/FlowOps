@@ -5,6 +5,7 @@ import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useStore } from "@/lib/store";
+import { assignableRoles } from "@shared/access";
 import { api } from "@/lib/api";
 import { useEffect } from "react";
 import Forbidden from "@/pages/Forbidden";
@@ -76,9 +77,7 @@ function Router() {
 
       {/* 8. EMPLOYEES (Rosa) */}
      <Route path="/employees">
-         {() => (currentUser?.role === 'manager' ||
-                 currentUser?.role === 'lead' ||
-                 currentUser?.isSystemAdmin)
+         {() => assignableRoles(currentUser ?? undefined).length > 0
           ? <PrivateRoute component={Employees} categoryColor="#E91E63" /> 
            : <Forbidden />
          }

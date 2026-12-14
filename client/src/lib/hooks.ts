@@ -1,4 +1,7 @@
-import type { InventoryLog, InsertInventoryLog } from "@shared/schema";
+import type { z } from "zod";
+import type { inventoryLogSchema, saleRequestSchema } from "@shared/requests";
+import type { ChatMessage, InventoryLog } from "@shared/schema";
+import type { UserRole } from "@shared/access";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 
@@ -30,7 +33,7 @@ export function usePendingUsers(enabled: boolean = true) {
 export function useApproveUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, role }: { id: string; role: string }) => 
+    mutationFn: ({ id, role }: { id: string; role: UserRole }) =>
       api.users.approve(id, role),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -54,7 +57,7 @@ export function useRejectUser() {
 export function useUpdateUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: any }) => 
+    mutationFn: ({ id, updates }: { id: string; updates: Parameters<typeof api.users.update>[1] }) =>
       api.users.update(id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -95,7 +98,7 @@ export function useCreateInventory() {
 export function useUpdateInventory() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: any }) => 
+    mutationFn: ({ id, updates }: { id: string; updates: Parameters<typeof api.inventory.update>[1] }) =>
       api.inventory.update(id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -135,7 +138,7 @@ export function useCreateEquipment() {
 export function useUpdateEquipment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: any }) => 
+    mutationFn: ({ id, updates }: { id: string; updates: Parameters<typeof api.equipment.update>[1] }) =>
       api.equipment.update(id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['equipment'] });
@@ -175,7 +178,7 @@ export function useCreateChecklist() {
 export function useUpdateChecklist() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: any }) => 
+    mutationFn: ({ id, updates }: { id: string; updates: Parameters<typeof api.checklists.update>[1] }) =>
       api.checklists.update(id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['checklists'] });
@@ -215,7 +218,7 @@ export function useCreateTask() {
 export function useUpdateTask() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: any }) => 
+    mutationFn: ({ id, updates }: { id: string; updates: Parameters<typeof api.tasks.update>[1] }) =>
       api.tasks.update(id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
@@ -252,8 +255,6 @@ export function useTaskCompletions(id: string) {
     enabled: !!id,
   });
 }
-
-import type { ChatMessage } from "@shared/schema";
 
 export function useChat() {
   return useQuery<ChatMessage[]>({
@@ -315,7 +316,7 @@ export function useCreateMenuItem() {
 export function useUpdateMenuItem() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: any }) => 
+    mutationFn: ({ id, updates }: { id: string; updates: Parameters<typeof api.menu.update>[1] }) =>
       api.menu.update(id, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['menu'] });
@@ -336,11 +337,10 @@ export function useDeleteMenuItem() {
 export function useAddIngredient() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => 
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof api.menu.addIngredient>[1] }) =>
       api.menu.addIngredient(id, data),
-    onSuccess: (_, variables) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['menu'] });
-      queryClient.invalidateQueries({ queryKey: ['menu', variables.id, 'ingredients'] });
     },
   });
 }
@@ -348,7 +348,7 @@ export function useAddIngredient() {
 export function useUpdateIngredient() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => 
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof api.menu.updateIngredient>[1] }) =>
       api.menu.updateIngredient(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['menu'] });
@@ -429,7 +429,7 @@ export function useSales() {
 export function useCreateSale() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (saleData: any) => {
+    mutationFn: async (saleData: z.input<typeof saleRequestSchema>) => {
       const res = await fetch('/api/sales', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -465,7 +465,7 @@ export function useInventoryLogs() {
 export function useCreateInventoryLog() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (logData: any) => { // Usamos any o InsertInventoryLog parcial
+    mutationFn: async (logData: z.input<typeof inventoryLogSchema>) => {
       const res = await fetch('/api/inventory-logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

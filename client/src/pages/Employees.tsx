@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Layout from '@/components/Layout';
 import { useStore, type UserRole, type User } from '@/lib/store';
+import { assignableRoles, canEditUserProfile, canEditUserRoles, ESTABLISHMENTS, hasLowerRank, isGlobalUser, type Establishment } from '@shared/access';
 import { useUsers, usePendingUsers, useApproveUser, useRejectUser, useUpdateUser, useRemoveUser, useCreateUser } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,8 +14,13 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 
 export default function Employees() {
   const { currentUser } = useStore();
+  const approvalRoles = assignableRoles(currentUser ?? undefined);
+  const canApprove = approvalRoles.length > 0;
+  const canAssignRole = canEditUserRoles(currentUser ?? undefined);
+  const isGlobal = isGlobalUser(currentUser ?? undefined);
+  const isSystemAdmin = currentUser?.isSystemAdmin === true;
   const { data: allUsers = [] } = useUsers();
-  const { data: pendingUsersData = [] } = usePendingUsers();
+  const { data: pendingUsers = [] } = usePendingUsers(canApprove);
   const approveMutation = useApproveUser();
   const rejectMutation = useRejectUser();
   const updateMutation = useUpdateUser();
@@ -27,10 +33,10 @@ export default function Employees() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   
   // Edit State
-  const [editingUser, setEditingUser] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
-  const [editRole, setEditRole] = useState<UserRole>("employee");
+  const [editRole, setEditRole] = useState<UserRole | "">("");
 
   // Approval State
   const [approvingUser, setApprovingUser] = useState<User | null>(null);
@@ -43,42 +49,41 @@ export default function Employees() {
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState<UserRole>("employee");
-  const [newUserEstablishment, setNewUserEstablishment] = useState("");
+  const [newUserEstablishment, setNewUserEstablishment] = useState<Establishment | "">("");
 
-  const isAdmin = currentUser?.isSystemAdmin === true;
-  const canManage = currentUser?.role === 'manager' || isAdmin;
-  
-  // For Admin: show all users across all establishments
-  // For Manager/Lead: show only users from their establishment
-  const filteredUsers = isAdmin ? allUsers : allUsers.filter((u: User) => u.establishment === currentUser?.establishment);
-  const activeUsers = filteredUsers.filter((u: User) => u.status === 'active');
-  const pendingUsers = isAdmin ? pendingUsersData : pendingUsersData.filter((u: User) => u.establishment === currentUser?.establishment);
+  const activeUsers = allUsers.filter((user) => user.status === "active");
+  const canEditSelected = selectedUser && currentUser && selectedUser.id !== currentUser.id
+    && canEditUserProfile(currentUser, selectedUser);
+  const canDeleteSelected = canEditSelected && canAssignRole
+    && (isSystemAdmin || hasLowerRank(currentUser.role, selectedUser.role));
 
   const startEdit = (user: User) => {
+    updateMutation.reset();
     setEditName(user.name);
-    setEditEmail(user.email);
-    setEditRole(user.role);
-    setEditingUser(user.id);
+    setEditEmail(user.email ?? "");
+    setEditRole(approvalRoles.includes(user.role) ? user.role : "");
+    setEditingUser(user);
   };
 
   const saveEdit = () => {
     if (editingUser) {
-      updateMutation.mutate({ 
-        id: editingUser, 
-        updates: { 
-          name: editName, 
-          email: editEmail,
-          role: editRole
-        } 
-      });
-      setEditingUser(null);
+      updateMutation.mutate({
+        id: editingUser.id,
+        updates: {
+          name: editName,
+          ...(editEmail !== (editingUser.email ?? "") ? { email: editEmail } : {}),
+          ...(canAssignRole && editRole && editRole !== editingUser.role && approvalRoles.includes(editRole)
+            ? { role: editRole } : {}),
+        },
+      }, { onSuccess: () => setEditingUser(null) });
     }
   };
 
   const handleApprove = () => {
-    if (approvingUser) {
-      approveMutation.mutate({ id: approvingUser.id, role: approvalRole });
-      setApprovingUser(null);
+    if (approvingUser && approvalRoles.includes(approvalRole)) {
+      approveMutation.mutate({ id: approvingUser.id, role: approvalRole }, {
+        onSuccess: () => setApprovingUser(null),
+      });
     }
   };
 
@@ -108,7 +113,7 @@ export default function Employees() {
   return (
     <Layout title="Employees">
       {/* Tab Switcher */}
-      {canManage && (
+      {canApprove && (
         <div className="flex p-1 bg-white/5 rounded-xl mb-6 relative">
           <button
             onClick={() => setActiveTab('active')}
@@ -137,7 +142,7 @@ export default function Employees() {
       )}
 
       <div className="space-y-3">
-        {activeTab === 'active' ? (
+        {activeTab === 'active' || !canApprove ? (
           activeUsers.map((user: User, idx: number) => (
             <motion.div
               key={user.id}
@@ -172,7 +177,7 @@ export default function Employees() {
                     {user.role}
                   </span>
                   <span className="text-xs text-muted-foreground">{user.username}</span>
-                  {isAdmin && (
+                  {isGlobal && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-400 flex items-center gap-1">
                       <Building className="w-3 h-3" />
                       {user.establishment}
@@ -220,6 +225,7 @@ export default function Employees() {
                   </Button>
                   <Button 
                     onClick={() => {
+                      approveMutation.reset();
                       setApprovalRole("employee");
                       setApprovingUser(user);
                     }}
@@ -243,33 +249,32 @@ export default function Employees() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Full Name</label>
-              <Input value={editName} onChange={(e) => setEditName(e.target.value)} className="bg-black/20 border-white/10" />
+              <label htmlFor="edit-employee-name" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Full Name</label>
+              <Input id="edit-employee-name" value={editName} onChange={(e) => setEditName(e.target.value)} className="bg-black/20 border-white/10" />
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Email</label>
-              <Input value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className="bg-black/20 border-white/10" />
+              <label htmlFor="edit-employee-email" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Email</label>
+              <Input id="edit-employee-email" type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className="bg-black/20 border-white/10" />
             </div>
 
-            {canManage && (
+            {canAssignRole && (
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Role</label>
+                <label htmlFor="edit-employee-role" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Role</label>
                 <Select value={editRole} onValueChange={(val: UserRole) => setEditRole(val)}>
-                  <SelectTrigger className="bg-black/20 border-white/10">
-                    <SelectValue placeholder="Select role..." />
+                  <SelectTrigger id="edit-employee-role" className="bg-black/20 border-white/10">
+                    <SelectValue placeholder="Keep current role" />
                   </SelectTrigger>
                   <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
-                    <SelectItem value="employee">Employee</SelectItem>
-                    <SelectItem value="lead">Lead</SelectItem>
-                    <SelectItem value="manager">Manager</SelectItem>
+                    {approvalRoles.map((role) => <SelectItem key={role} value={role} className="capitalize">{role}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
             )}
           </div>
+          {updateMutation.error && <p role="alert" className="text-sm text-flow-red">{updateMutation.error.message}</p>}
           <DialogFooter>
-            <Button onClick={saveEdit} className="w-full bg-blue-500 text-white font-bold hover:bg-blue-600">Save Changes</Button>
+            <Button onClick={saveEdit} disabled={!editName.trim() || updateMutation.isPending} className="w-full bg-blue-500 text-white font-bold hover:bg-blue-600">Save Changes</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -283,21 +288,20 @@ export default function Employees() {
           <div className="py-4 space-y-4">
             <p className="text-sm text-muted-foreground">Select a role for this new user. They will be granted access immediately.</p>
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Assign Role</label>
+              <label htmlFor="approval-role" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Assign Role</label>
               <Select value={approvalRole} onValueChange={(val: UserRole) => setApprovalRole(val)}>
-                <SelectTrigger className="bg-black/20 border-white/10 h-12">
+                <SelectTrigger id="approval-role" className="bg-black/20 border-white/10 h-12">
                   <SelectValue placeholder="Select role..." />
                 </SelectTrigger>
                 <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
-                  <SelectItem value="employee">Employee (Standard)</SelectItem>
-                  <SelectItem value="lead">Lead (Supervisor)</SelectItem>
-                  <SelectItem value="manager">Manager (Admin)</SelectItem>
+                  {approvalRoles.map((role) => <SelectItem key={role} value={role} className="capitalize">{role}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
           </div>
+          {approveMutation.error && <p role="alert" className="text-sm text-flow-red">{approveMutation.error.message}</p>}
           <DialogFooter>
-            <Button onClick={handleApprove} className="w-full bg-flow-green text-black font-bold hover:bg-flow-green/90 h-12 rounded-xl">
+            <Button onClick={handleApprove} disabled={approveMutation.isPending || !approvalRoles.includes(approvalRole)} className="w-full bg-flow-green text-black font-bold hover:bg-flow-green/90 h-12 rounded-xl">
               Confirm Approval
             </Button>
           </DialogFooter>
@@ -372,17 +376,17 @@ export default function Employees() {
 
             <div>
               <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Establishment</label>
-              <Select value={newUserEstablishment} onValueChange={setNewUserEstablishment}>
+              <Select value={newUserEstablishment} onValueChange={(value: Establishment) => setNewUserEstablishment(value)}>
                 <SelectTrigger className="bg-black/20 border-white/10" data-testid="select-new-user-establishment">
                   <SelectValue placeholder="Select establishment..." />
                 </SelectTrigger>
                 <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
-                  <SelectItem value="Bison Den">Bison Den</SelectItem>
-                  <SelectItem value="Trailblazer Café">Trailblazer Café</SelectItem>
+                  {ESTABLISHMENTS.map((site) => <SelectItem key={site} value={site}>{site}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
           </div>
+          {createUserMutation.error && <p role="alert" className="text-sm text-flow-red">{createUserMutation.error.message}</p>}
           <DialogFooter>
             <Button 
               onClick={handleCreateUser} 
@@ -453,7 +457,7 @@ export default function Employees() {
                 </div>
               </div>
 
-              {canManage && selectedUser.id !== currentUser?.id && (
+              {canEditSelected && (
                 <div className="space-y-2">
                   <p className="text-[10px] uppercase text-muted-foreground font-bold mb-3">Actions</p>
                   
@@ -464,18 +468,20 @@ export default function Employees() {
                     data-testid={`button-edit-user-${selectedUser.id}`}
                   >
                     <Edit2 className="w-5 h-5 mr-3 text-blue-400" />
-                    Edit Role & Information
+                    {canAssignRole ? "Edit Role & Information" : "Edit Information"}
                   </Button>
                   
-                  <Button 
-                    onClick={() => { setShowDeleteConfirm(true); }}
-                    variant="ghost" 
-                    className="w-full justify-start h-12 text-flow-red hover:bg-flow-red/10 hover:text-flow-red"
-                    data-testid={`button-delete-user-${selectedUser.id}`}
-                  >
-                    <Trash2 className="w-5 h-5 mr-3" />
-                    Delete User
-                  </Button>
+                  {canDeleteSelected && (
+                    <Button
+                      onClick={() => { setShowDeleteConfirm(true); }}
+                      variant="ghost"
+                      className="w-full justify-start h-12 text-flow-red hover:bg-flow-red/10 hover:text-flow-red"
+                      data-testid={`button-delete-user-${selectedUser.id}`}
+                    >
+                      <Trash2 className="w-5 h-5 mr-3" />
+                      Delete User
+                    </Button>
+                  )}
                 </div>
               )}
               
@@ -519,13 +525,13 @@ export default function Employees() {
       </AlertDialog>
 
       {/* Floating Create User Button (Admin Only) */}
-      {isAdmin && (
+      {isSystemAdmin && (
         <motion.button
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.9 }}
-          onClick={() => setShowCreateUser(true)}
+          onClick={() => { createUserMutation.reset(); setShowCreateUser(true); }}
           className="fixed bottom-24 right-6 w-14 h-14 rounded-full bg-flow-green flex items-center justify-center shadow-lg shadow-flow-green/30"
           data-testid="button-create-user"
         >

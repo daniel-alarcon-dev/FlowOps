@@ -5,32 +5,43 @@ import fs from "fs";
 import type { Express, NextFunction, Request, Response } from "express";
 import { storage } from "./storage";
 import bcrypt from "bcrypt";
-import { 
-  registerUserSchema,
+import {
   adminCreateUserSchema,
+  approveUserSchema,
+  checklistPatchSchema,
+  createChatMessageSchema,
+  createChecklistSchema,
+  createEquipmentSchema,
+  createIngredientSchema,
+  createInventorySchema,
+  createMenuItemSchema,
+  createTaskSchema,
+  createTimelineEventSchema,
+  emptyBodySchema,
+  equipmentPatchSchema,
+  ingredientPatchSchema,
+  inventoryLogSchema,
+  inventoryPatchSchema,
+  loginSchema,
+  menuPatchSchema,
+  registerUserSchema,
+  saleRequestSchema,
+  taskCompletionSchema,
+  taskPatchSchema,
   updateUserSchema,
-  managerUpdateUserSchema,
-  adminUpdateUserSchema,
-  insertInventorySchema,
-  insertEquipmentSchema,
-  insertChecklistItemSchema,
-  insertWeeklyTaskSchema,
-  insertTaskCompletionSchema,
-  insertChatMessageSchema,
-  insertTimelineEventSchema,
-  insertMenuItemSchema,
-  sales,              
-  insertSaleSchema,
-  insertInventoryLogSchema,
-  saleBatchSchema,
-  inventoryLogs
-} from "@shared/schema";
-import { z } from "zod";
+  updateUserWithRoleSchema,
+} from "@shared/requests";
 import { db } from "./db";
-import { eq, and, asc, desc, gte, lte, inArray, sql } from "drizzle-orm";
-import { canAccessEstablishment, convertQuantity, hasLowerRank, isGlobalUser } from "@shared/access";
+import { eq, and, asc, desc, gte, lte, inArray } from "drizzle-orm";
+import {
+  assignableRoles, canAccessEstablishment, canEditUserProfile, canEditUserRoles,
+  convertQuantity, hasLowerRank, isGlobalUser,
+} from "@shared/access";
 import { asyncHandler } from "./errors";
-import { users, inventory, equipment, checklistItems, weeklyTasks, taskCompletions, chatMessages, timelineEvents, menuItems, ingredients, notifications, type User } from "@shared/schema";
+import {
+  users, inventory, inventoryLogs, equipment, checklistItems, weeklyTasks, taskCompletions,
+  timelineEvents, menuItems, ingredients, sales, type User,
+} from "@shared/schema";
 
 const SALT_ROUNDS = 10;
 
@@ -74,12 +85,18 @@ function canManageUsers(user: SessionUser | undefined): boolean {
   return user?.role === 'manager' || isSystemAdminUser(user);
 }
 
-function isGlobalAdmin(user: SessionUser | undefined): boolean {
-  return isGlobalUser(user);
+function establishmentForCreate(actor: SessionUser, requested: string | undefined): string {
+  if (requested === undefined) return actor.establishment;
+  if (!isGlobalUser(actor)) {
+    throw Object.assign(new Error("Only admins may specify an establishment"), { status: 400 });
+  }
+  return requested;
 }
 
-function canAssignUserRole(user: SessionUser | undefined): boolean {
-  return isGlobalAdmin(user) || user?.role === 'manager';
+function validateEmptyBody(req: Request): void {
+  const hasUnparsedBody = req.body === undefined
+    && (Number(req.get("content-length")) > 0 || req.get("transfer-encoding") !== undefined);
+  emptyBodySchema.parse(req.body === undefined && !hasUnparsedBody ? {} : req.body);
 }
 
 function canReviewUser(actor: SessionUser, target: { role: string; establishment: string; isSystemAdmin: boolean }): boolean {
@@ -137,43 +154,6 @@ async function isLocalInventoryReference(
     .limit(1);
   return item !== undefined;
 }
-
-const completionDateSchema = z.string().datetime({ offset: true })
-  .transform((value) => new Date(value))
-  .nullable();
-
-function hasUpdates(updates: object): boolean {
-  return Object.keys(updates).length > 0;
-}
-
-const checklistPatchSchema = z.object({
-  text: z.string(),
-  listType: z.string(),
-  completed: z.boolean(),
-  completedAt: completionDateSchema,
-  completedBy: z.string().nullable(),
-  assignedTo: z.string().nullable(),
-  notes: z.string().nullable(),
-}).partial().strict().refine(hasUpdates, "At least one field is required");
-
-const taskPatchSchema = z.object({
-  text: z.string(),
-  assignedTo: z.string(),
-  completed: z.boolean(),
-  completedAt: completionDateSchema,
-  notes: z.string().nullable(),
-}).partial().strict().refine(hasUpdates, "At least one field is required");
-
-const ingredientInputSchema = z.object({
-  name: z.string(),
-  quantity: z.number().finite(),
-  unit: z.string(),
-  inventoryItemId: z.string().nullable().optional(),
-  notes: z.string().nullable().optional(),
-});
-
-const ingredientPatchSchema = ingredientInputSchema.partial().strict()
-  .refine(hasUpdates, "At least one field is required");
 
 function toVisibleUser(user: User, actor: SessionUser) {
   const publicUser = toPublicUser(user);
@@ -236,9 +216,8 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== AUTH ROUTES ====================
   app.post("/api/auth/register", async (req: Request, res: Response) => {
+    const validatedData = registerUserSchema.parse(req.body);
     try {
-      const validatedData = registerUserSchema.parse(req.body);
-
       const existingUser = await storage.getUserByUsername(validatedData.username);
       const existingEmail = await storage.getUserByEmail(validatedData.email);
 
@@ -274,19 +253,16 @@ export async function registerRoutes(app: Express): Promise<void> {
       } catch {}
 
       res.status(201).json(toPublicUser(user));
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
+    } catch {
       res.status(500).json({ message: "Registration failed" });
     }
   });
 
   app.post("/api/auth/login", async (req: Request, res: Response) => {
+    const { usernameOrEmail, password } = loginSchema.parse(req.body);
     try {
-      const { usernameOrEmail, password } = req.body;
-      if (!usernameOrEmail || !password) return res.status(400).json({ message: "Username/email and password required" });
-
-      let user = await storage.getUserByUsername(usernameOrEmail.trim());
-      if (!user) user = await storage.getUserByEmail(usernameOrEmail.trim());
+      let user = await storage.getUserByUsername(usernameOrEmail);
+      if (!user) user = await storage.getUserByEmail(usernameOrEmail);
       if (!user) return res.status(401).json({ message: "Invalid credentials" });
 
       const passwordMatch = await bcrypt.compare(password, user.password);
@@ -303,7 +279,8 @@ export async function registerRoutes(app: Express): Promise<void> {
     }
   });
 
-  app.post("/api/auth/logout", (req, res) => {
+  app.post("/api/auth/logout", async (req, res) => {
+    validateEmptyBody(req);
     req.session.destroy(() => res.json({ message: "Logged out successfully" }));
   });
 
@@ -342,22 +319,36 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.json(filteredUsers.map((user) => toVisibleUser(user, actor)));
   });
 
-  // Approve user. The role already stored on the account is the one being approved.
   app.post("/api/users/:id/approve", async (req, res) => {
     const actor = req.session.user;
     if (!actor) return res.sendStatus(401);
     const [targetUser] = await db.select().from(users).where(eq(users.id, routeParam(req, "id"))).limit(1);
     if (!targetUser || !canReviewUser(actor, targetUser)) return res.status(404).json({ message: "User not found" });
 
-    await db.update(users).set({ status: 'active' }).where(eq(users.id, targetUser.id));
-    await storage.createTimelineEvent({
-      text: `Approved ${targetUser.name} as ${targetUser.role}`,
-      establishment: targetUser.establishment,
-      author: actor.name,
-      authorRole: actor.role,
-      type: 'success'
+    const { role } = approveUserSchema.parse(req.body);
+    if (!assignableRoles(actor).includes(role)) {
+      return res.status(403).json({ message: "You cannot assign this role" });
+    }
+
+    const approved = await db.transaction(async (tx) => {
+      const [updated] = await tx.update(users).set({ status: "active", role }).where(and(
+        eq(users.id, targetUser.id),
+        eq(users.status, "pending"),
+        eq(users.role, targetUser.role),
+      )).returning({ name: users.name, establishment: users.establishment });
+      if (!updated) return false;
+
+      await tx.insert(timelineEvents).values({
+        text: `Approved ${updated.name} as ${role}`,
+        establishment: updated.establishment,
+        author: actor.name,
+        authorRole: actor.role,
+        type: "success",
+      });
+      return true;
     });
 
+    if (!approved) return res.status(409).json({ message: "User is no longer pending approval or has changed" });
     res.json({ message: "User approved" });
   });
 
@@ -378,48 +369,31 @@ export async function registerRoutes(app: Express): Promise<void> {
     const actor = req.session.user;
     const targetId = routeParam(req, "id");
 
-    try {
-      const [existing] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
-      if (!existing) return res.status(404).json({ message: "User not found" });
-
-      if (existing.isSystemAdmin && !isSystemAdminUser(actor)) {
-        return res.status(403).json({ message: "Only a system admin can edit a system admin" });
-      }
-
-      if (!isGlobalAdmin(actor)) {
-        if (existing.establishment !== actor.establishment) {
-          return res.status(403).json({ message: "Cannot update users from another establishment" });
-        }
-        if (!hasLowerRank(actor.role, existing.role)) {
-          return res.status(403).json({ message: "You can only edit users of a lower rank" });
-        }
-      }
-
-      const schema = isGlobalAdmin(actor)
-        ? adminUpdateUserSchema
-        : canAssignUserRole(actor)
-          ? managerUpdateUserSchema
-          : updateUserSchema;
-      const updates = schema.parse(req.body);
-
-      if ("role" in updates && updates.role !== undefined && actor.id === targetId) {
-        return res.status(403).json({ message: "You cannot change your own role" });
-      }
-
-      if (updates.email && updates.email !== existing.email) {
-        const existingEmail = await storage.getUserByEmail(updates.email);
-        if (existingEmail) return res.status(400).json({ message: "Email already exists" });
-      }
-
-      const user = await storage.updateUser(targetId, updates);
-      if (!user) return res.status(404).json({ message: "User not found" });
-
-      res.json(toPublicUser(user));
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
-      console.error("User update error:", error);
-      res.status(500).json({ message: "Failed to update user" });
+    const [existing] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+    if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
+      return res.status(404).json({ message: "User not found" });
     }
+    if (!canEditUserProfile(actor, existing)) {
+      return res.status(403).json({ message: "You cannot edit this user" });
+    }
+
+    const updates: ReturnType<typeof updateUserWithRoleSchema.parse> = canEditUserRoles(actor)
+      ? updateUserWithRoleSchema.parse(req.body)
+      : updateUserSchema.parse(req.body);
+    if (updates.role !== undefined &&
+      (actor.id === targetId || !assignableRoles(actor).includes(updates.role))) {
+      return res.status(403).json({ message: "You cannot assign this role" });
+    }
+
+    if (updates.email && updates.email !== existing.email) {
+      const existingEmail = await storage.getUserByEmail(updates.email);
+      if (existingEmail) return res.status(400).json({ message: "Email already exists" });
+    }
+
+    const user = await storage.updateUser(targetId, updates);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    res.json(toPublicUser(user));
   });
 
   app.delete("/api/users/:id", async (req, res) => {
@@ -442,7 +416,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   // SVG or HTML file is never written under the uploads directory.
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: AVATAR_MAX_BYTES },
+    limits: { fileSize: AVATAR_MAX_BYTES, files: 1, fields: 0 },
   });
 
   function receiveAvatar(req: Request, res: Response, next: NextFunction): void {
@@ -451,8 +425,9 @@ export async function registerRoutes(app: Express): Promise<void> {
         next();
         return;
       }
-      if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
-        res.status(400).json({ message: "Image too large (max 5MB)" });
+      if (err instanceof multer.MulterError) {
+        const message = err.code === "LIMIT_FILE_SIZE" ? "Image too large (max 5MB)" : "Only one avatar file is allowed";
+        res.status(400).json({ message });
         return;
       }
       next(err);
@@ -465,6 +440,7 @@ export async function registerRoutes(app: Express): Promise<void> {
       res.status(401).json({ message: "Not authenticated" });
       return;
     }
+    emptyBodySchema.parse(req.body ?? {});
     if (!req.file) {
       res.status(400).json({ message: "No file uploaded" });
       return;
@@ -505,33 +481,6 @@ export async function registerRoutes(app: Express): Promise<void> {
     }
   });
   
-  const SHORT_ICON_MAX_LENGTH = 16;
-  const HTTPS_ICON_MAX_LENGTH = 2048;
-  const DATA_IMAGE_MAX_LENGTH = 2_000_000;
-
-  const inventoryEmojiSchema = z
-    .string()
-    .trim()
-    .min(1)
-    .max(DATA_IMAGE_MAX_LENGTH)
-    .refine((value) => {
-      const normalized = value.toLowerCase();
-      if (normalized.startsWith("https://")) return value.length <= HTTPS_ICON_MAX_LENGTH;
-      if (normalized.startsWith("data:image/")) return value.length <= DATA_IMAGE_MAX_LENGTH;
-      return value.length <= SHORT_ICON_MAX_LENGTH;
-    }, "Icon must be a short emoji or an https or data:image URL");
-
-  const inventoryPatchSchema = z.object({
-    emoji: inventoryEmojiSchema.optional(),
-    name: z.string().trim().min(1).max(120).optional(),
-    category: z.string().trim().max(80).nullable().optional(),
-    status: z.enum(["OK", "LOW", "OUT"]).optional(),
-    quantity: z.number().nonnegative().max(1_000_000).optional(),
-    unit: z.string().trim().min(1).max(40).optional(),
-    costPerUnit: z.number().nonnegative().max(1_000_000).nullable().optional(),
-    lowComment: z.string().trim().max(500).nullable().optional(),
-  }).strict();
-
   // ==================== INVENTORY ====================
   app.get("/api/inventory", async (req, res) => {
     const actor = req.session.user;
@@ -545,19 +494,16 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
 
   app.post("/api/inventory", async (req, res) => {
-    if (!req.session.user) return res.sendStatus(401);
+    const actor = req.session.user;
+    if (!actor) return res.sendStatus(401);
+    const { establishment: requested, ...data } = createInventorySchema.parse(req.body);
+    const establishment = establishmentForCreate(actor, requested);
     try {
-      const establishment = isSystemAdminUser(req.session.user) && req.body.establishment
-        ? req.body.establishment
-        : req.session.user.establishment;
-
-      const data = insertInventorySchema.parse({ ...req.body, establishment, updatedBy: req.session.user.name });
-      const item = await storage.createInventoryItem(data);
-      await storage.createTimelineEvent({ text: `Added new item: ${item.name}`, establishment: item.establishment, author: req.session.user.name, authorRole: req.session.user.role, type: 'info' });
+      const item = await storage.createInventoryItem({ ...data, establishment, updatedBy: actor.name });
+      await storage.createTimelineEvent({ text: `Added new item: ${item.name}`, establishment: item.establishment, author: actor.name, authorRole: actor.role, type: 'info' });
 
       res.status(201).json(item);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
+    } catch {
       res.status(500).json({ message: "Failed to create inventory item" });
     }
   });
@@ -565,13 +511,13 @@ export async function registerRoutes(app: Express): Promise<void> {
   app.patch("/api/inventory/:id", async (req, res) => {
     const actor = req.session.user;
     if (!actor) return res.sendStatus(401);
+    const id = routeParam(req, "id");
+    const [existing] = await db.select().from(inventory).where(eq(inventory.id, id)).limit(1);
+    if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
+      return res.status(404).json({ message: "Item not found" });
+    }
+    const updates = inventoryPatchSchema.parse(req.body);
     try {
-      const id = routeParam(req, "id");
-      const [existing] = await db.select().from(inventory).where(eq(inventory.id, id)).limit(1);
-      if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
-        return res.status(404).json({ message: "Item not found" });
-      }
-      const updates = inventoryPatchSchema.parse(req.body);
       const item = await storage.updateInventoryItem(id, {
         ...updates,
         lastUpdated: new Date(),
@@ -603,7 +549,6 @@ export async function registerRoutes(app: Express): Promise<void> {
 
       res.json(item);
     } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
       console.error("Inventory update error:", error);
       res.status(500).json({ message: "Failed to update inventory item" });
     }
@@ -633,63 +578,46 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
 
   app.post("/api/inventory-logs", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    
-    try {
-      // Forzamos el establishment del usuario logueado por seguridad
-      const logData = insertInventoryLogSchema.parse({
-        ...req.body,
-        user: req.session.user.name,
-        establishment: req.session.user.establishment,
-      });
-      if (!(await isLocalInventoryReference(logData.inventoryItemId, logData.establishment))) {
-        return res.status(404).json({ message: "Inventory item not found" });
-      }
-
-      const log = await storage.createInventoryLog(logData);
-      res.status(201).json(log);
-    } catch (error) {
-      console.error("Error creating inventory log:", error);
-      res.status(500).json({ message: "Failed to create log" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const { establishment: requested, ...logData } = inventoryLogSchema.parse(req.body);
+    const establishment = establishmentForCreate(actor, requested);
+    if (!(await isLocalInventoryReference(logData.inventoryItemId, establishment))) {
+      return res.status(404).json({ message: "Inventory item not found" });
     }
+
+    const log = await storage.createInventoryLog({ ...logData, establishment, user: actor.name });
+    res.status(201).json(log);
   });
 
   // ==================== EQUIPMENT ====================
   app.get("/api/equipment", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    let items;
-    if (isSystemAdminUser(req.session.user)) {
-      items = await storage.getAllEquipment();
-    } else {
-      items = await storage.getEquipmentByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const items = isGlobalUser(actor)
+      ? await storage.getAllEquipment()
+      : await storage.getEquipmentByEstablishment(actor.establishment);
     res.json(items);
   });
   
   app.post("/api/equipment", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const { establishment: requested, ...data } = createEquipmentSchema.parse(req.body);
+    const establishment = establishmentForCreate(actor, requested);
     try {
-      const establishment = isSystemAdminUser(req.session.user) && req.body.establishment 
-        ? req.body.establishment 
-        : req.session.user.establishment;
-      
-      const data = insertEquipmentSchema.parse({
-        ...req.body,
-        establishment
-      });
-      const item = await storage.createEquipmentItem(data);
+      const item = await storage.createEquipmentItem({ ...data, establishment });
       
       await storage.createTimelineEvent({
         text: `Added new equipment: ${item.name}`,
         establishment: item.establishment,
-        author: req.session.user.name,
-        authorRole: req.session.user.role,
+        author: actor.name,
+        authorRole: actor.role,
         type: 'info'
       });
       
       res.status(201).json(item);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
+    } catch {
       res.status(500).json({ message: "Failed to create equipment item" });
     }
   });
@@ -700,14 +628,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     const equipmentId = routeParam(req, "id");
     await loadEstablishmentResource(actor, equipment, equipmentId, "Item not found");
 
-    const equipmentUpdates = z.object({
-      name: z.string().trim().min(1).max(120).optional(),
-      category: z.string().trim().max(80).nullable().optional(),
-      status: z.enum(["Working", "Attention", "Broken"]).optional(),
-      lastIssue: z.string().trim().max(500).nullable().optional(),
-      location: z.string().trim().max(120).nullable().optional(),
-      notes: z.string().trim().max(500).nullable().optional(),
-    }).strict().parse(req.body ?? {});
+    const equipmentUpdates = equipmentPatchSchema.parse(req.body);
     const item = await storage.updateEquipmentItem(equipmentId, equipmentUpdates);
     if (!item) return res.status(404).json({ message: "Item not found" });
 
@@ -739,41 +660,37 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== CHECKLISTS ====================
   app.get("/api/checklists", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const listType = req.query.listType as string | undefined;
-    let items;
-    if (isSystemAdminUser(req.session.user)) {
-      items = await storage.getAllChecklistItems(listType);
-    } else {
-      items = await storage.getChecklistItemsByEstablishment(req.session.user.establishment, listType);
-    }
+    const items = isGlobalUser(actor)
+      ? await storage.getAllChecklistItems(listType)
+      : await storage.getChecklistItemsByEstablishment(actor.establishment, listType);
     res.json(items);
   });
   
   app.post("/api/checklists", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const { establishment: requested, ...data } = createChecklistSchema.parse(req.body);
+    const establishment = establishmentForCreate(actor, requested);
     try {
-      const establishment = isSystemAdminUser(req.session.user) && req.body.establishment 
-        ? req.body.establishment 
-        : req.session.user.establishment;
-      
-      const data = insertChecklistItemSchema.parse({
-        ...req.body,
-        establishment
+      const item = await storage.createChecklistItem({
+        ...data,
+        establishment,
+        ...(data.completed ? { completedBy: actor.name, completedAt: new Date() } : {}),
       });
-      const item = await storage.createChecklistItem(data);
       
       await storage.createTimelineEvent({
         text: `New ${data.listType} item: ${item.text} (Assigned to ${item.assignedTo})`,
         establishment: item.establishment,
-        author: req.session.user.name,
-        authorRole: req.session.user.role,
+        author: actor.name,
+        authorRole: actor.role,
         type: 'info'
       });
       
       res.status(201).json(item);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
+    } catch {
       res.status(500).json({ message: "Failed to create checklist item" });
     }
   });
@@ -785,12 +702,13 @@ export async function registerRoutes(app: Express): Promise<void> {
     await loadEstablishmentResource(actor, checklistItems, id, "Item not found");
     const updates = checklistPatchSchema.parse(req.body);
 
-    if (updates.completed === true && !updates.completedBy) {
-      updates.completedBy = actor.name;
-      updates.completedAt = new Date();
-    }
-
-    const item = await storage.updateChecklistItem(id, updates);
+    const item = await storage.updateChecklistItem(id, {
+      ...updates,
+      ...(updates.completed !== undefined ? {
+        completedBy: updates.completed ? actor.name : null,
+        completedAt: updates.completed ? new Date() : null,
+      } : {}),
+    });
     if (!item) return res.status(404).json({ message: "Item not found" });
     
     if (updates.completed === true) {
@@ -817,14 +735,12 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== WEEKLY TASKS ====================
   app.get("/api/tasks", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    
-    let tasks;
-    if (isSystemAdminUser(req.session.user)) {
-      tasks = await storage.getAllWeeklyTasks();
-    } else {
-      tasks = await storage.getWeeklyTasksByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+
+    const tasks = isGlobalUser(actor)
+      ? await storage.getAllWeeklyTasks()
+      : await storage.getWeeklyTasksByEstablishment(actor.establishment);
 
     const taskIds = tasks.map((task) => task.id);
     const historyRows = taskIds.length === 0
@@ -845,29 +761,27 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
   
   app.post("/api/tasks", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const { establishment: requested, ...data } = createTaskSchema.parse(req.body);
+    const establishment = establishmentForCreate(actor, requested);
     try {
-      const establishment = isSystemAdminUser(req.session.user) && req.body.establishment 
-        ? req.body.establishment 
-        : req.session.user.establishment;
-      
-      const data = insertWeeklyTaskSchema.parse({
-        ...req.body,
-        establishment
+      const task = await storage.createWeeklyTask({
+        ...data,
+        establishment,
+        ...(data.completed ? { completedAt: new Date() } : {}),
       });
-      const task = await storage.createWeeklyTask(data);
       
       await storage.createTimelineEvent({
         text: `New Weekly Task: ${task.text} (Assigned to ${task.assignedTo})`,
         establishment: task.establishment,
-        author: req.session.user.name,
-        authorRole: req.session.user.role,
+        author: actor.name,
+        authorRole: actor.role,
         type: 'info'
       });
       
       res.status(201).json(task);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
+    } catch {
       res.status(500).json({ message: "Failed to create task" });
     }
   });
@@ -879,11 +793,10 @@ export async function registerRoutes(app: Express): Promise<void> {
     await loadEstablishmentResource(actor, weeklyTasks, id, "Task not found");
     const updates = taskPatchSchema.parse(req.body);
 
-    if (updates.completed === true) {
-      updates.completedAt = new Date();
-    }
-
-    const task = await storage.updateWeeklyTask(id, updates);
+    const task = await storage.updateWeeklyTask(id, {
+      ...updates,
+      ...(updates.completed !== undefined ? { completedAt: updates.completed ? new Date() : null } : {}),
+    });
     if (!task) return res.status(404).json({ message: "Task not found" });
     
     res.json(task);
@@ -900,21 +813,15 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== TASK COMPLETIONS ====================
   app.post("/api/tasks/:id/complete", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const taskId = routeParam(req, "id");
+    await loadEstablishmentResource(actor, weeklyTasks, taskId, "Task not found");
+    const { photo } = taskCompletionSchema.parse(req.body);
     try {
-      const { photo } = req.body;
-      if (typeof photo !== "string" || photo.length === 0 || photo.length > 2_000_000) {
-        return res.status(400).json({ message: "Photo is required" });
-      }
-      const taskId = routeParam(req, "id");
-      const [existingTask] = await db.select().from(weeklyTasks).where(eq(weeklyTasks.id, taskId)).limit(1);
-      if (!existingTask || !canAccessEstablishment(req.session.user, existingTask.establishment)) {
-        return res.status(404).json({ message: "Task not found" });
-      }
-      
       const completion = await storage.createTaskCompletion({
         taskId,
-        completedBy: req.session.user.name,
+        completedBy: actor.name,
         photo
       });
       
@@ -925,10 +832,10 @@ export async function registerRoutes(app: Express): Promise<void> {
       
       if (task) {
         await storage.createTimelineEvent({
-          text: `Weekly task completed: ${task.text} by ${req.session.user.name}`,
+          text: `Weekly task completed: ${task.text} by ${actor.name}`,
           establishment: task.establishment,
-          author: req.session.user.name,
-          authorRole: req.session.user.role,
+          author: actor.name,
+          authorRole: actor.role,
           type: 'success',
           comment: 'Photo proof attached',
           photo
@@ -953,79 +860,61 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== CHAT ====================
   app.get("/api/chat", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    let messages;
-    if (isSystemAdminUser(req.session.user)) {
-      messages = await storage.getAllChatMessages();
-    } else {
-      messages = await storage.getChatMessagesByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const messages = isGlobalUser(actor)
+      ? await storage.getAllChatMessages()
+      : await storage.getChatMessagesByEstablishment(actor.establishment);
     res.json(messages);
   });
   
   app.post("/api/chat", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const { establishment: requested, ...data } = createChatMessageSchema.parse(req.body);
+    const establishment = establishmentForCreate(actor, requested);
     try {
-      const establishment = isSystemAdminUser(req.session.user) && req.body.establishment 
-        ? req.body.establishment 
-        : req.session.user.establishment;
-      
-      const data = insertChatMessageSchema.parse({
-        ...req.body,
-        establishment,
-        sender: req.session.user.name,
-        senderRole: req.session.user.role
+      const message = await storage.createChatMessage({
+        ...data, establishment, sender: actor.name, senderRole: actor.role,
       });
-      const message = await storage.createChatMessage(data);
       res.status(201).json(message);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
+    } catch {
       res.status(500).json({ message: "Failed to send message" });
     }
   });
 
   // ==================== TIMELINE ====================
   app.get("/api/timeline", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    let events;
-    if (isSystemAdminUser(req.session.user)) {
-      events = await storage.getAllTimelineEvents();
-    } else {
-      events = await storage.getTimelineEventsByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const events = isGlobalUser(actor)
+      ? await storage.getAllTimelineEvents()
+      : await storage.getTimelineEventsByEstablishment(actor.establishment);
     res.json(events);
   });
   
   app.post("/api/timeline", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const { establishment: requested, ...data } = createTimelineEventSchema.parse(req.body);
+    const establishment = establishmentForCreate(actor, requested);
     try {
-      const establishment = isSystemAdminUser(req.session.user) && req.body.establishment 
-        ? req.body.establishment 
-        : req.session.user.establishment;
-      
-      const data = insertTimelineEventSchema.parse({
-        ...req.body,
-        establishment,
-        author: req.session.user.name,
-        authorRole: req.session.user.role
+      const event = await storage.createTimelineEvent({
+        ...data, establishment, author: actor.name, authorRole: actor.role,
       });
-      const event = await storage.createTimelineEvent(data);
       res.status(201).json(event);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
+    } catch {
       res.status(500).json({ message: "Failed to create timeline event" });
     }
   });
 
   // ==================== MENU ====================
   app.get("/api/menu", async (req: Request, res: Response) => {
-    if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
-    let items;
-    if (isSystemAdminUser(req.session.user)) {
-      items = await storage.getAllMenuItems();
-    } else {
-      items = await storage.getMenuItemsByEstablishment(req.session.user.establishment);
-    }
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const items = isGlobalUser(actor)
+      ? await storage.getAllMenuItems()
+      : await storage.getMenuItemsByEstablishment(actor.establishment);
     
     const itemsWithIngredients = await Promise.all(
       items.map(async (item) => {
@@ -1038,31 +927,25 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
   
   app.post("/api/menu", async (req: Request, res: Response) => {
-    if (!req.session.user || (!isSystemAdminUser(req.session.user) && req.session.user.role !== 'manager')) {
+    const actor = req.session.user;
+    if (!actor || (!isSystemAdminUser(actor) && actor.role !== "manager")) {
       return res.status(403).json({ message: "Only managers can add menu items" });
     }
+    const { establishment: requested, ...data } = createMenuItemSchema.parse(req.body);
+    const establishment = establishmentForCreate(actor, requested);
     try {
-      const establishment = isSystemAdminUser(req.session.user) && req.body.establishment 
-        ? req.body.establishment 
-        : req.session.user.establishment;
-      
-      const data = insertMenuItemSchema.parse({
-        ...req.body,
-        establishment
-      });
-      const item = await storage.createMenuItem(data);
+      const item = await storage.createMenuItem({ ...data, establishment });
       
       await storage.createTimelineEvent({
         text: `Menu Item Added: ${item.name}`,
         establishment: item.establishment,
-        author: req.session.user.name,
-        authorRole: req.session.user.role,
+        author: actor.name,
+        authorRole: actor.role,
         type: 'info'
       });
       
       res.status(201).json(item);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
+    } catch {
       res.status(500).json({ message: "Failed to create menu item" });
     }
   });
@@ -1075,10 +958,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!isSystemAdminUser(actor) && actor.role !== "manager") {
       return res.status(403).json({ message: "Only managers can update menu items" });
     }
-    const { name, category } = req.body;
-    const updates: { name?: string; category?: string } = {};
-    if (name) updates.name = name;
-    if (category) updates.category = category;
+    const updates = menuPatchSchema.parse(req.body);
     
     const item = await storage.updateMenuItem(id, updates);
     if (!item) return res.status(404).json({ message: "Menu item not found" });
@@ -1107,7 +987,7 @@ export async function registerRoutes(app: Express): Promise<void> {
       return res.status(403).json({ message: "Only managers can add ingredients" });
     }
 
-    const data = ingredientInputSchema.parse(req.body);
+    const data = createIngredientSchema.parse(req.body);
     if (!(await isLocalInventoryReference(data.inventoryItemId, menu.establishment))) {
       return res.status(404).json({ message: "Inventory item not found" });
     }
@@ -1160,6 +1040,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   
   app.post("/api/notifications/:id/read", async (req: Request, res: Response) => {
     if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    validateEmptyBody(req);
     const notification = await storage.markNotificationAsRead(routeParam(req, "id"), req.session.user.id);
     if (!notification) return res.status(404).json({ message: "Notification not found" });
     res.json(notification);
@@ -1167,6 +1048,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   
   app.post("/api/notifications/read-all", async (req: Request, res: Response) => {
     if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
+    validateEmptyBody(req);
     await storage.markAllNotificationsAsRead(req.session.user.id);
     res.json({ message: "All notifications marked as read" });
   });
@@ -1178,9 +1060,8 @@ export async function registerRoutes(app: Express): Promise<void> {
       return res.status(403).json({ message: "Only system admin can create users directly" });
     }
     
+    const input = adminCreateUserSchema.parse(req.body);
     try {
-      const input = adminCreateUserSchema.parse(req.body);
-
       const existingUser = await storage.getUserByUsername(input.username);
       const existingEmail = await storage.getUserByEmail(input.email);
       
@@ -1210,7 +1091,6 @@ export async function registerRoutes(app: Express): Promise<void> {
       
       res.status(201).json(toPublicUser(user));
     } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
       console.error("User creation error:", error);
       res.status(500).json({ message: "Failed to create user" });
     }
@@ -1223,6 +1103,7 @@ export async function registerRoutes(app: Express): Promise<void> {
       return res.status(403).json({ message: "Only system admins can trigger seeding" });
     }
     
+    validateEmptyBody(req);
     try {
       const { bootstrapSystemAdmin } = await import('./bootstrap');
       await bootstrapSystemAdmin();
@@ -1299,14 +1180,8 @@ export async function registerRoutes(app: Express): Promise<void> {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
 
+    const lines = saleRequestSchema.parse(req.body);
     try {
-      const body = req.body ?? {};
-      const lines = Array.isArray(body.lines)
-        ? saleBatchSchema.parse(body).lines
-        : saleBatchSchema.parse({
-            lines: [{ menuItemId: body.menuItemId, quantitySold: body.quantitySold }],
-          }).lines;
-
       const created = await db.transaction(async (tx) => {
         const recorded = [];
         for (const line of lines) {
@@ -1367,7 +1242,6 @@ export async function registerRoutes(app: Express): Promise<void> {
 
       res.status(201).json({ sales: created });
     } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ errors: error.errors });
       const statusCode = typeof error === "object" && error !== null && "statusCode" in error
         ? Number((error as { statusCode: number }).statusCode)
         : 500;
