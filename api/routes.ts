@@ -890,7 +890,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const { checklistItemId, date } = createDailyCheckSchema.parse(req.body);
-    await loadEstablishmentResource(actor, checklistItems, checklistItemId, "Item not found");
+    const item = await loadEstablishmentResource(actor, checklistItems, checklistItemId, "Item not found");
 
     const existing = await storage.findDailyCheck(checklistItemId, date);
     if (existing) {
@@ -905,7 +905,7 @@ export async function registerRoutes(app: Express): Promise<void> {
         checklistItemId,
         userId: actor.id,
         checkDate: date,
-        establishment: actor.establishment,
+        establishment: item.establishment,
         completedAt: new Date(),
       });
       res.status(201).json(created);

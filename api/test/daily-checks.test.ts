@@ -5,6 +5,7 @@ import request from "supertest";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
+import { GLOBAL_ESTABLISHMENT } from "@shared/access";
 import { checklistItems, dailyChecks, timelineEvents, users, weeklyTasks } from "@shared/schema";
 import { createApp } from "../app";
 import { db, pool } from "../db";
@@ -64,6 +65,16 @@ beforeAll(async () => {
       role: "manager",
       status: "active",
       establishment: TRAIL,
+    },
+    {
+      id: "checks-admin",
+      name: "Checks Admin",
+      email: "checks-admin@test.flowops",
+      username: "checks-admin",
+      password,
+      role: "admin",
+      status: "active",
+      establishment: GLOBAL_ESTABLISHMENT,
     },
   ]);
   app = await createApp();
@@ -188,6 +199,53 @@ describe("daily checks", () => {
       checklistItemId: template.id,
       date: "2026-12-18",
       establishment: BISON,
+    }).expect(400);
+  });
+
+  it("stores a Global admin check on the template site so the local manager can read and re-post it", async () => {
+    const admin = await login("checks-admin");
+    const manager = await login("checks-manager");
+    const [template] = await db.insert(checklistItems).values({
+      text: "Unlock fridge",
+      listType: "opening",
+      establishment: BISON,
+    }).returning();
+
+    const created = await admin.post("/api/daily-checks").send({
+      checklistItemId: template.id,
+      date: "2026-12-16",
+    }).expect(201);
+    expect(created.body).toMatchObject({
+      checklistItemId: template.id,
+      checkDate: "2026-12-16",
+      establishment: BISON,
+      userId: "checks-admin",
+    });
+
+    const visible = await manager.get("/api/daily-checks?date=2026-12-16").expect(200);
+    expect(visible.body).toEqual([
+      expect.objectContaining({ id: created.body.id, establishment: BISON }),
+    ]);
+
+    const again = await manager.post("/api/daily-checks").send({
+      checklistItemId: template.id,
+      date: "2026-12-16",
+    }).expect(200);
+    expect(again.body.id).toBe(created.body.id);
+  });
+
+  it("rejects 2026-02-31 on GET and POST with 400", async () => {
+    const manager = await login("checks-manager");
+    const [template] = await db.insert(checklistItems).values({
+      text: "Sweep floors",
+      listType: "closing",
+      establishment: BISON,
+    }).returning();
+
+    await manager.get("/api/daily-checks?date=2026-02-31").expect(400);
+    await manager.post("/api/daily-checks").send({
+      checklistItemId: template.id,
+      date: "2026-02-31",
     }).expect(400);
   });
 
