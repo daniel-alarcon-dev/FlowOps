@@ -8,6 +8,7 @@ import { ESTABLISHMENTS, GLOBAL_ESTABLISHMENT } from "@shared/access";
 import {
   chatMessages,
   checklistItems,
+  dailyChecks,
   equipment,
   ingredients,
   inventory,
@@ -36,6 +37,7 @@ const accounts = {
 
 const ids = {
   checklist: "checklist-a",
+  dailyCheck: "daily-check-a",
   equipment: "equipment-a",
   task: "task-a",
   completion: "completion-a",
@@ -74,6 +76,7 @@ const resourceRoutes: ResourceRoute[] = [
   { method: "delete", path: "/api/equipment/:id", id: ids.equipment },
   { method: "patch", path: "/api/checklists/:id", id: ids.checklist, body: { completed: true } },
   { method: "delete", path: "/api/checklists/:id", id: ids.checklist },
+  { method: "delete", path: "/api/daily-checks/:id", id: ids.dailyCheck },
   { method: "patch", path: "/api/tasks/:id", id: ids.task, body: { completed: true } },
   { method: "delete", path: "/api/tasks/:id", id: ids.task },
   { method: "get", path: "/api/tasks/:id/completions", id: ids.task },
@@ -119,6 +122,13 @@ beforeEach(async () => {
   await db.insert(equipment).values({ id: ids.equipment, name: "Fryer", establishment: SITE_A });
   await db.insert(checklistItems).values({
     id: ids.checklist, text: "Open kitchen", listType: "opening", establishment: SITE_A,
+  });
+  await db.insert(dailyChecks).values({
+    id: ids.dailyCheck,
+    checklistItemId: ids.checklist,
+    userId: "employeeA",
+    checkDate: "2026-12-19",
+    establishment: SITE_A,
   });
   await db.insert(weeklyTasks).values({
     id: ids.task, text: "Clean freezer", assignedTo: "Team", establishment: SITE_A,
@@ -545,6 +555,13 @@ it("lists every establishment for a global admin and only the home site otherwis
   await db.insert(checklistItems).values({
     id: "checklist-b", text: "Close kitchen", listType: "closing", establishment: SITE_B,
   });
+  await db.insert(dailyChecks).values({
+    id: "daily-check-b",
+    checklistItemId: "checklist-b",
+    userId: "managerB",
+    checkDate: "2026-12-19",
+    establishment: SITE_B,
+  });
   await db.insert(weeklyTasks).values({
     id: "task-b", text: "Clean oven", assignedTo: "Team", establishment: SITE_B,
   });
@@ -560,7 +577,7 @@ it("lists every establishment for a global admin and only the home site otherwis
 
   const admin = await login("admin");
   const manager = await login("managerA");
-  for (const path of ["/api/equipment", "/api/checklists", "/api/tasks", "/api/chat", "/api/timeline", "/api/menu"]) {
+  for (const path of ["/api/equipment", "/api/checklists", "/api/daily-checks", "/api/tasks", "/api/chat", "/api/timeline", "/api/menu"]) {
     const all = await admin.get(path).expect(200);
     const local = await manager.get(path).expect(200);
     const sites = (rows: { establishment: string }[]) => rows

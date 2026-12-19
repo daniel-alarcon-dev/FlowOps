@@ -4,13 +4,14 @@ import {
   type Equipment, type InsertEquipment,
   type ChecklistItem, type InsertChecklistItem,
   type WeeklyTask, type InsertWeeklyTask,
+  type DailyCheck, type InsertDailyCheck,
   type TaskCompletion, type InsertTaskCompletion,
   type ChatMessage, type InsertChatMessage,
   type TimelineEvent, type InsertTimelineEvent,
   type MenuItem, type InsertMenuItem,
   type Ingredient, type InsertIngredient,
   type Notification, type InsertNotification,
-  users, inventory, equipment, checklistItems, weeklyTasks, taskCompletions,
+  users, inventory, equipment, checklistItems, weeklyTasks, dailyChecks, taskCompletions,
   chatMessages, timelineEvents, menuItems, ingredients, notifications,
   type InventoryLog, type InsertInventoryLog, 
   inventoryLogs,
@@ -57,6 +58,14 @@ export interface IStorage {
   createWeeklyTask(task: InsertWeeklyTask): Promise<WeeklyTask>;
   updateWeeklyTask(id: string, updates: Partial<InsertWeeklyTask>): Promise<WeeklyTask | undefined>;
   deleteWeeklyTask(id: string): Promise<void>;
+
+  // Daily checks
+  getDailyChecksByEstablishment(establishment: string, checkDate?: string): Promise<DailyCheck[]>;
+  getAllDailyChecks(checkDate?: string): Promise<DailyCheck[]>;
+  getDailyCheck(id: string): Promise<DailyCheck | undefined>;
+  findDailyCheck(checklistItemId: string, checkDate: string): Promise<DailyCheck | undefined>;
+  createDailyCheck(check: InsertDailyCheck): Promise<DailyCheck>;
+  deleteDailyCheck(id: string): Promise<void>;
   
   // Task Completions
   createTaskCompletion(completion: InsertTaskCompletion): Promise<TaskCompletion>;
@@ -236,6 +245,44 @@ export class DatabaseStorage implements IStorage {
 
   async deleteWeeklyTask(id: string): Promise<void> {
     await db.delete(weeklyTasks).where(eq(weeklyTasks.id, id));
+  }
+
+  // ===== DAILY CHECKS =====
+  async getDailyChecksByEstablishment(establishment: string, checkDate?: string): Promise<DailyCheck[]> {
+    if (checkDate) {
+      return await db.select().from(dailyChecks).where(
+        and(eq(dailyChecks.establishment, establishment), eq(dailyChecks.checkDate, checkDate)),
+      );
+    }
+    return await db.select().from(dailyChecks).where(eq(dailyChecks.establishment, establishment));
+  }
+
+  async getAllDailyChecks(checkDate?: string): Promise<DailyCheck[]> {
+    if (checkDate) {
+      return await db.select().from(dailyChecks).where(eq(dailyChecks.checkDate, checkDate));
+    }
+    return await db.select().from(dailyChecks);
+  }
+
+  async getDailyCheck(id: string): Promise<DailyCheck | undefined> {
+    const [row] = await db.select().from(dailyChecks).where(eq(dailyChecks.id, id)).limit(1);
+    return row || undefined;
+  }
+
+  async findDailyCheck(checklistItemId: string, checkDate: string): Promise<DailyCheck | undefined> {
+    const [row] = await db.select().from(dailyChecks).where(
+      and(eq(dailyChecks.checklistItemId, checklistItemId), eq(dailyChecks.checkDate, checkDate)),
+    ).limit(1);
+    return row || undefined;
+  }
+
+  async createDailyCheck(check: InsertDailyCheck): Promise<DailyCheck> {
+    const [created] = await db.insert(dailyChecks).values(check).returning();
+    return created;
+  }
+
+  async deleteDailyCheck(id: string): Promise<void> {
+    await db.delete(dailyChecks).where(eq(dailyChecks.id, id));
   }
 
   // ===== TASK COMPLETIONS =====

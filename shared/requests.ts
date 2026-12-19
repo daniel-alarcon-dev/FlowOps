@@ -110,6 +110,30 @@ const taskFields = {
 export const createTaskSchema = z.object({ ...taskFields, ...establishmentOverride }).strict();
 export const taskPatchSchema = patchSchema(taskFields);
 
+function isRealCalendarDate(value: string): boolean {
+  const [yearText, monthText, dayText] = value.split("-");
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return utc.getUTCFullYear() === year
+    && utc.getUTCMonth() === month - 1
+    && utc.getUTCDate() === day;
+}
+
+const checkDateSchema = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
+  .refine(isRealCalendarDate, "Date must be a real calendar day");
+
+export const dailyCheckQuerySchema = z.object({
+  date: checkDateSchema.optional(),
+}).strict();
+
+export const createDailyCheckSchema = z.object({
+  checklistItemId: referenceId,
+  date: checkDateSchema,
+}).strict();
+
 const photoDataUrl = z.string().max(MAX_PHOTO_LENGTH).refine(isPhotoDataUrl, "Photo must be a base64-encoded image");
 
 export const taskCompletionSchema = z.object({ photo: photoDataUrl }).strict();

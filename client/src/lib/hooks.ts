@@ -262,6 +262,33 @@ export function useDeleteTask() {
   });
 }
 
+export function useDailyChecks(date?: string) {
+  return useQuery({
+    queryKey: ['daily-checks', date],
+    queryFn: () => api.dailyChecks.getAll(date),
+  });
+}
+
+export function useCreateDailyCheck() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.dailyChecks.create,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['daily-checks'] });
+    },
+  });
+}
+
+export function useDeleteDailyCheck() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.dailyChecks.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['daily-checks'] });
+    },
+  });
+}
+
 export function useCompleteTask() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -1,11 +1,12 @@
 import type { z } from "zod";
 import type { UserRole } from "@shared/access";
-import type { Ingredient, Inventory, InventoryLog, MenuItem, TimelineEvent } from "@shared/schema";
+import type { DailyCheck, Ingredient, Inventory, InventoryLog, MenuItem, TimelineEvent } from "@shared/schema";
 import type {
   adminCreateUserSchema,
   checklistPatchSchema,
   createChatMessageSchema,
   createChecklistSchema,
+  createDailyCheckSchema,
   createEquipmentSchema,
   createIngredientSchema,
   createInventorySchema,
@@ -159,6 +160,18 @@ export const api = {
       }),
     getCompletions: (id: string) =>
       fetchAPI(`/tasks/${id}/completions`),
+  },
+
+  dailyChecks: {
+    getAll: (date?: string): Promise<DailyCheck[]> =>
+      fetchAPI(`/daily-checks${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+    create: (data: z.input<typeof createDailyCheckSchema>): Promise<DailyCheck> =>
+      fetchAPI('/daily-checks', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    delete: (id: string) =>
+      fetchAPI(`/daily-checks/${id}`, { method: 'DELETE' }),
   },
 
   chat: {
