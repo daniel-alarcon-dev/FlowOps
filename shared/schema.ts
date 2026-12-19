@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, boolean, integer, real, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, boolean, integer, real, index, date, unique } from "drizzle-orm/pg-core";
 
 // ============ USERS (ACTUALIZADO) ============
 export const users = pgTable("users", {
@@ -105,6 +105,24 @@ export const weeklyTasks = pgTable("weekly_tasks", {
 
 export type InsertWeeklyTask = typeof weeklyTasks.$inferInsert;
 export type WeeklyTask = typeof weeklyTasks.$inferSelect;
+
+// ============ DAILY CHECKS ============
+// One completed checklist item for one calendar day. The old weekly_tasks.notes
+// encoding stays until F5 so a rollback can still read the copied source rows.
+export const dailyChecks = pgTable("daily_checks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  checklistItemId: varchar("checklist_item_id").notNull().references(() => checklistItems.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
+  checkDate: date("check_date", { mode: "string" }).notNull(),
+  establishment: text("establishment").notNull(),
+  completedAt: timestamp("completed_at").defaultNow().notNull(),
+}, (table) => ({
+  establishmentDateIdx: index("daily_checks_establishment_check_date_idx").on(table.establishment, table.checkDate),
+  itemDateUnique: unique("daily_checks_checklist_item_id_check_date_unique").on(table.checklistItemId, table.checkDate),
+}));
+
+export type InsertDailyCheck = typeof dailyChecks.$inferInsert;
+export type DailyCheck = typeof dailyChecks.$inferSelect;
 
 // ============ TASK COMPLETIONS (History) ============
 export const taskCompletions = pgTable("task_completions", {

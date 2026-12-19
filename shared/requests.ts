@@ -110,6 +110,17 @@ const taskFields = {
 export const createTaskSchema = z.object({ ...taskFields, ...establishmentOverride }).strict();
 export const taskPatchSchema = patchSchema(taskFields);
 
+const checkDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD");
+
+export const dailyCheckQuerySchema = z.object({
+  date: checkDateSchema.optional(),
+}).strict();
+
+export const createDailyCheckSchema = z.object({
+  checklistItemId: referenceId,
+  date: checkDateSchema,
+}).strict();
+
 const photoDataUrl = z.string().max(MAX_PHOTO_LENGTH).refine(isPhotoDataUrl, "Photo must be a base64-encoded image");
 
 export const taskCompletionSchema = z.object({ photo: photoDataUrl }).strict();

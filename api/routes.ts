@@ -11,11 +11,13 @@ import {
   checklistPatchSchema,
   createChatMessageSchema,
   createChecklistSchema,
+  createDailyCheckSchema,
   createEquipmentSchema,
   createIngredientSchema,
   createInventorySchema,
   createMenuItemSchema,
   createTaskSchema,
+  dailyCheckQuerySchema,
   emptyBodySchema,
   equipmentPatchSchema,
   ingredientPatchSchema,
@@ -41,7 +43,7 @@ import {
   listTaskHistory, listTimeline, readListPage,
 } from "./pages";
 import {
-  users, inventory, inventoryLogs, equipment, checklistItems, weeklyTasks,
+  users, inventory, inventoryLogs, equipment, checklistItems, weeklyTasks, dailyChecks,
   timelineEvents, menuItems, ingredients, sales, type User,
 } from "@shared/schema";
 
@@ -95,6 +97,20 @@ function establishmentForCreate(actor: SessionUser, requested: string | undefine
   return requested;
 }
 
+/** Daily checks used to live in weekly_tasks.notes as DATE:...|CAT:...|REF:... */
+function isDailyCheckNotes(notes: string | null | undefined): boolean {
+  return typeof notes === "string" && notes.includes("DATE:") && notes.includes("REF:");
+}
+
+function readDailyCheckDate(req: Request): string | undefined {
+  const value = req.query.date;
+  if (value === undefined) return dailyCheckQuerySchema.parse({}).date;
+  if (typeof value !== "string") {
+    throw Object.assign(new Error("date must be YYYY-MM-DD"), { status: 400 });
+  }
+  return dailyCheckQuerySchema.parse({ date: value }).date;
+}
+
 function validateEmptyBody(req: Request): void {
   const hasUnparsedBody = req.body === undefined
     && (Number(req.get("content-length")) > 0 || req.get("transfer-encoding") !== undefined);
@@ -126,7 +142,7 @@ async function requireResourceInScope(
 
 function loadEstablishmentResource(
   actor: SessionUser,
-  table: typeof equipment | typeof checklistItems | typeof weeklyTasks | typeof menuItems,
+  table: typeof equipment | typeof checklistItems | typeof weeklyTasks | typeof dailyChecks | typeof menuItems,
   id: string,
   notFoundMessage: string,
 ): Promise<EstablishmentResource> {
@@ -785,9 +801,11 @@ export async function registerRoutes(app: Express): Promise<void> {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
 
-    const tasks = isGlobalUser(actor)
+    const storedTasks = isGlobalUser(actor)
       ? await storage.getAllWeeklyTasks()
       : await storage.getWeeklyTasksByEstablishment(actor.establishment);
+    // Copied daily-check rows stay in weekly_tasks until F5. The schedule reads this list.
+    const tasks = storedTasks.filter((task) => !isDailyCheckNotes(task.notes));
 
     const historyRows = await listTaskHistory(tasks.map((task) => task.id));
     const historyByTask = new Map<string, typeof historyRows>();
@@ -816,13 +834,15 @@ export async function registerRoutes(app: Express): Promise<void> {
         ...(data.completed ? { completedAt: new Date() } : {}),
       });
       
-      await storage.createTimelineEvent({
-        text: `New Weekly Task: ${task.text} (Assigned to ${task.assignedTo})`,
-        establishment: task.establishment,
-        author: actor.name,
-        authorRole: actor.role,
-        type: 'info'
-      });
+      if (!isDailyCheckNotes(task.notes)) {
+        await storage.createTimelineEvent({
+          text: `New Weekly Task: ${task.text} (Assigned to ${task.assignedTo})`,
+          establishment: task.establishment,
+          author: actor.name,
+          authorRole: actor.role,
+          type: 'info'
+        });
+      }
       
       res.status(201).json(task);
     } catch {
@@ -853,6 +873,58 @@ export async function registerRoutes(app: Express): Promise<void> {
     await loadEstablishmentResource(actor, weeklyTasks, id, "Task not found");
     await storage.deleteWeeklyTask(id);
     res.json({ message: "Task deleted" });
+  });
+
+  // ==================== DAILY CHECKS ====================
+  app.get("/api/daily-checks", async (req: Request, res: Response) => {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const checkDate = readDailyCheckDate(req);
+    const checks = isGlobalUser(actor)
+      ? await storage.getAllDailyChecks(checkDate)
+      : await storage.getDailyChecksByEstablishment(actor.establishment, checkDate);
+    res.json(checks);
+  });
+
+  app.post("/api/daily-checks", async (req: Request, res: Response) => {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const { checklistItemId, date } = createDailyCheckSchema.parse(req.body);
+    await loadEstablishmentResource(actor, checklistItems, checklistItemId, "Item not found");
+
+    const existing = await storage.findDailyCheck(checklistItemId, date);
+    if (existing) {
+      if (!canAccessEstablishment(actor, existing.establishment)) {
+        return res.status(404).json({ message: "Item not found" });
+      }
+      return res.status(200).json(existing);
+    }
+
+    try {
+      const created = await storage.createDailyCheck({
+        checklistItemId,
+        userId: actor.id,
+        checkDate: date,
+        establishment: actor.establishment,
+        completedAt: new Date(),
+      });
+      res.status(201).json(created);
+    } catch {
+      const raced = await storage.findDailyCheck(checklistItemId, date);
+      if (raced && canAccessEstablishment(actor, raced.establishment)) {
+        return res.status(200).json(raced);
+      }
+      res.status(500).json({ message: "Failed to save daily check" });
+    }
+  });
+
+  app.delete("/api/daily-checks/:id", async (req: Request, res: Response) => {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const id = routeParam(req, "id");
+    await loadEstablishmentResource(actor, dailyChecks, id, "Daily check not found");
+    await storage.deleteDailyCheck(id);
+    res.json({ message: "Daily check deleted" });
   });
 
   // ==================== TASK COMPLETIONS ====================
