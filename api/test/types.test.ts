@@ -116,7 +116,7 @@ describe("timestamptz and numeric columns", () => {
       quantity: 1.25,
       unit: "L",
       costPerUnit: 10.5,
-      status: "OK",
+      minStock: 1,
     }).expect(201);
     expect(created.body.quantity).toBe(1.25);
     expect(created.body.costPerUnit).toBe(10.5);

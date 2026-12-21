@@ -19,6 +19,7 @@ import type {
   registerUserSchema,
   taskPatchSchema,
   updateUserWithRoleSchema,
+  wasteInventorySchema,
 } from "@shared/requests";
 import type { User } from "./store";
 
@@ -104,6 +105,11 @@ export const api = {
       }),
     delete: (id: string) =>
       fetchAPI(`/inventory/${id}`, { method: 'DELETE' }),
+    waste: (id: string, data: z.input<typeof wasteInventorySchema>): Promise<Inventory> =>
+      fetchAPI(`/inventory/${id}/waste`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
   },
 
   equipment: {

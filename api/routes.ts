@@ -29,7 +29,9 @@ import {
   taskPatchSchema,
   updateUserSchema,
   updateUserWithRoleSchema,
+  wasteInventorySchema,
 } from "@shared/requests";
+import { inventoryStatus, wasteCost } from "@shared/inventory";
 import { db } from "./db";
 import { eq, and, asc, desc, gte, lte, sql, count } from "drizzle-orm";
 import {
@@ -166,6 +168,36 @@ function loadIngredientResource(actor: SessionUser, id: string): Promise<Establi
 }
 
 type TimelineType = "alert" | "info" | "success" | "warning";
+
+type InventoryTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function syncInventoryStatus(
+  tx: InventoryTx,
+  actor: SessionUser,
+  item: {
+    id: string;
+    name: string;
+    establishment: string;
+    quantity: number | null;
+    minStock: number | null;
+    status: string;
+    lowComment: string | null;
+  },
+) {
+  const status = inventoryStatus(Number(item.quantity ?? 0), Number(item.minStock ?? 0));
+  if (status === item.status) return item;
+  const [updated] = await tx.update(inventory).set({ status }).where(eq(inventory.id, item.id)).returning();
+  if (status === "LOW" || status === "OUT") {
+    await tx.insert(timelineEvents).values(timelineRow(
+      actor,
+      item.establishment,
+      `${item.name} marked ${status}`,
+      status === "OUT" ? "alert" : "warning",
+      item.lowComment,
+    ));
+  }
+  return updated ?? { ...item, status };
+}
 
 function timelineRow(
   actor: SessionUser,
@@ -545,7 +577,10 @@ export async function registerRoutes(app: Express): Promise<void> {
     try {
       const item = await db.transaction(async (tx) => {
         const [created] = await tx.insert(inventory).values({
-          ...data, establishment, updatedBy: actor.name,
+          ...data,
+          establishment,
+          updatedBy: actor.name,
+          status: inventoryStatus(Number(data.quantity ?? 0), Number(data.minStock ?? 0)),
         }).returning();
         await tx.insert(inventoryLogs).values({
           itemName: created.name,
@@ -598,17 +633,7 @@ export async function registerRoutes(app: Express): Promise<void> {
           });
         }
 
-        if (updates.status === "LOW" || updates.status === "OUT") {
-          await tx.insert(timelineEvents).values(timelineRow(
-            actor,
-            existing.establishment,
-            `${updated.name} marked ${updates.status}`,
-            updates.status === "OUT" ? "alert" : "warning",
-            updates.lowComment ?? null,
-          ));
-        }
-
-        return updated;
+        return syncInventoryStatus(tx, actor, updated);
       });
 
       res.json(item);
@@ -640,6 +665,55 @@ export async function registerRoutes(app: Express): Promise<void> {
       ));
     });
     res.json({ message: "Inventory item deleted" });
+  });
+
+  app.post("/api/inventory/:id/waste", async (req, res) => {
+    const actor = req.session.user;
+    if (!actor) return res.sendStatus(401);
+    const id = routeParam(req, "id");
+    const [existing] = await db.select().from(inventory).where(eq(inventory.id, id)).limit(1);
+    if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
+      return res.status(404).json({ message: "Item not found" });
+    }
+    const { quantity, reason } = wasteInventorySchema.parse(req.body);
+    try {
+      const item = await db.transaction(async (tx) => {
+        const [updated] = await tx.update(inventory).set({
+          quantity: sql`${inventory.quantity} - ${quantity}`,
+          lastUpdated: new Date(),
+          updatedBy: actor.name,
+        }).where(and(
+          eq(inventory.id, id),
+          gte(inventory.quantity, quantity),
+        )).returning();
+        if (!updated) {
+          throw Object.assign(new Error(`Not enough ${existing.name}`), { status: 409 });
+        }
+
+        await tx.insert(inventoryLogs).values({
+          itemName: updated.name,
+          change: -quantity,
+          reason,
+          cost: wasteCost(quantity, updated.costPerUnit),
+          user: actor.name,
+          establishment: existing.establishment,
+          inventoryItemId: updated.id,
+        });
+
+        return syncInventoryStatus(tx, actor, updated);
+      });
+      res.status(201).json(item);
+    } catch (error) {
+      const status = typeof error === "object" && error !== null && "status" in error
+        ? Number((error as { status: number }).status)
+        : 500;
+      if (status >= 400 && status < 500) {
+        const message = error instanceof Error ? error.message : "Failed to record waste";
+        return res.status(status).json({ message });
+      }
+      console.error("Inventory waste error:", error);
+      res.status(500).json({ message: "Failed to record waste" });
+    }
   });
 
   // ==================== INVENTORY LOGS ====================
@@ -1358,7 +1432,7 @@ export async function registerRoutes(app: Express): Promise<void> {
             }).where(and(
               eq(inventory.id, item.id),
               gte(inventory.quantity, used),
-            )).returning({ id: inventory.id });
+            )).returning();
             if (!updated) {
               const error = new Error(`Not enough ${item.name}`) as Error & { statusCode: number };
               error.statusCode = 409;
@@ -1372,6 +1446,7 @@ export async function registerRoutes(app: Express): Promise<void> {
               establishment: item.establishment,
               inventoryItemId: item.id,
             });
+            await syncInventoryStatus(tx, actor, updated);
           }
 
           const [sale] = await tx.insert(sales).values({

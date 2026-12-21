@@ -70,7 +70,7 @@ describe("inventory icon and quantity log", () => {
       emoji: "🥬",
       quantity: 2,
       unit: "units",
-      status: "OK",
+      minStock: 1,
     });
     expect(created.status).toBe(201);
     const id = created.body.id as string;

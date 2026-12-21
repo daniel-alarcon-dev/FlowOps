@@ -117,7 +117,7 @@ async function seedAllDataIfEmpty() {
       await db.insert(inventory).values([
         { emoji: '📦', name: 'Beef Patties', category: 'Food', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
         { emoji: '🥬', name: 'Lettuce', category: 'Food', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
-        { emoji: '🍅', name: 'Tomatoes', category: 'Food', status: 'LOW', establishment: 'Bison Den', updatedBy: 'System', lowComment: 'Need to restock soon' },
+        { emoji: '🍅', name: 'Tomatoes', category: 'Food', status: 'LOW', quantity: 2, minStock: 5, establishment: 'Bison Den', updatedBy: 'System', lowComment: 'Need to restock soon' },
         { emoji: '🧀', name: 'Cheese Slices', category: 'Food', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
         { emoji: '🍟', name: 'French Fries', category: 'Food', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
         { emoji: '🥤', name: 'Cola Syrup', category: 'Drink', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },

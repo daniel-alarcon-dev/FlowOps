@@ -164,7 +164,7 @@ describe("list limits", () => {
   it("records one timeline event when inventory, equipment, or a menu item is removed", async () => {
     const editor = await login();
     const item = await editor.post("/api/inventory").send({
-      name: "Oil", emoji: "🛢️", quantity: 1, unit: "L", status: "OK",
+      name: "Oil", emoji: "🛢️", quantity: 1, unit: "L",
     }).expect(201);
     const machine = await editor.post("/api/equipment").send({ name: "Oven", status: "Working" }).expect(201);
     const dish = await editor.post("/api/menu").send({ name: "Soup", category: "Lunch" }).expect(201);
