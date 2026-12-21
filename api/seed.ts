@@ -3,7 +3,7 @@ import bcrypt from 'bcrypt';
 import {
   users, inventory, equipment, checklistItems,
   weeklyTasks, taskCompletions, chatMessages, timelineEvents, menuItems, ingredients,
-  sales, inventoryLogs, notifications,
+  sales, inventoryLogs, notifications, storedImages,
 } from '@shared/schema';
 
 const SALT_ROUNDS = 10;
@@ -53,6 +53,7 @@ async function seed() {
       await tx.delete(checklistItems);
       await tx.delete(equipment);
       await tx.delete(inventory);
+      await tx.delete(storedImages);
       await tx.delete(users);
       console.log('✅ Existing data cleared');
 

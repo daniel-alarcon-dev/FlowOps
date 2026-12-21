@@ -1,4 +1,3 @@
-import { randomBytes } from "crypto";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -46,6 +45,10 @@ import {
   users, inventory, inventoryLogs, equipment, checklistItems, weeklyTasks, dailyChecks,
   timelineEvents, menuItems, ingredients, sales, type User,
 } from "@shared/schema";
+import {
+  decodePhotoDataUrl, deleteStoredImage, imagePublicPath, insertStoredImage,
+  mimeTypeFromImageBytes, sendStoredImage, storedImageIdFromUrl,
+} from "./images";
 
 const SALT_ROUNDS = 10;
 
@@ -207,29 +210,7 @@ function requireAuth(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
-
-type AllowedImageExtension = ".jpg" | ".png" | ".webp";
-
-function hasSignature(buffer: Buffer, signature: Buffer): boolean {
-  return buffer.length >= signature.length && buffer.subarray(0, signature.length).equals(signature);
-}
-
-/** JPEG, PNG, or WebP from the file bytes. The client MIME type and name are ignored. */
-function extensionFromImageSignature(buffer: Buffer): AllowedImageExtension | null {
-  if (hasSignature(buffer, JPEG_SIGNATURE)) return ".jpg";
-  if (hasSignature(buffer, PNG_SIGNATURE)) return ".png";
-  if (
-    buffer.length >= 12 &&
-    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
-    buffer.subarray(8, 12).toString("ascii") === "WEBP"
-  ) {
-    return ".webp";
-  }
-  return null;
-}
 
 export async function registerRoutes(app: Express): Promise<void> {
   app.use("/api", asyncHandler(async (req, res, next) => {
@@ -483,18 +464,28 @@ export async function registerRoutes(app: Express): Promise<void> {
       return;
     }
 
-    const extension = extensionFromImageSignature(req.file.buffer);
-    if (!extension) {
+    const mimeType = mimeTypeFromImageBytes(req.file.buffer);
+    if (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp") {
       res.status(400).json({ message: "Only JPEG, PNG and WebP images are allowed" });
       return;
     }
 
-    const filename = `avatar-${Date.now()}-${randomBytes(8).toString("hex")}${extension}`;
-    const filePath = path.join(uploadDir, filename);
-    const fileUrl = `/uploads/${filename}`;
-
     try {
-      await fs.promises.writeFile(filePath, req.file.buffer);
+      const [existing] = await db.select({ avatarUrl: users.avatarUrl, establishment: users.establishment })
+        .from(users)
+        .where(eq(users.id, sessionUser.id))
+        .limit(1);
+      if (!existing) {
+        res.status(404).json({ message: "User not found" });
+        return;
+      }
+
+      const imageId = await insertStoredImage({
+        mimeType,
+        bytes: req.file.buffer,
+        establishment: existing.establishment,
+      });
+      const fileUrl = imagePublicPath(imageId);
 
       const [updatedUser] = await db.update(users)
         .set({ avatarUrl: fileUrl })
@@ -502,9 +493,17 @@ export async function registerRoutes(app: Express): Promise<void> {
         .returning();
 
       if (!updatedUser) {
-        await fs.promises.unlink(filePath).catch(() => undefined);
+        await deleteStoredImage(imageId);
         res.status(404).json({ message: "User not found" });
         return;
+      }
+
+      const previousImageId = storedImageIdFromUrl(existing.avatarUrl);
+      if (previousImageId) {
+        await deleteStoredImage(previousImageId).catch(() => undefined);
+      } else if (existing.avatarUrl?.startsWith("/uploads/")) {
+        const previousName = path.basename(existing.avatarUrl);
+        await fs.promises.unlink(path.join(uploadDir, previousName)).catch(() => undefined);
       }
 
       const publicUser = toPublicUser(updatedUser);
@@ -512,10 +511,18 @@ export async function registerRoutes(app: Express): Promise<void> {
 
       res.json({ success: true, avatarUrl: fileUrl, user: publicUser });
     } catch (error) {
-      await fs.promises.unlink(filePath).catch(() => undefined);
       console.error("Avatar upload error:", error);
       res.status(500).json({ message: "Error uploading avatar" });
     }
+  });
+
+  app.get("/api/images/:id", requireAuth, async (req: Request, res: Response) => {
+    const actor = req.session.user;
+    if (!actor) {
+      res.status(401).json({ message: "Not authenticated" });
+      return;
+    }
+    await sendStoredImage(req, res, actor, routeParam(req, "id"));
   });
   
   // ==================== INVENTORY ====================
@@ -934,11 +941,28 @@ export async function registerRoutes(app: Express): Promise<void> {
     const taskId = routeParam(req, "id");
     await loadEstablishmentResource(actor, weeklyTasks, taskId, "Task not found");
     const { photo } = taskCompletionSchema.parse(req.body);
+    const decoded = decodePhotoDataUrl(photo);
     try {
+      const [taskRow] = await db.select({ establishment: weeklyTasks.establishment, text: weeklyTasks.text })
+        .from(weeklyTasks)
+        .where(eq(weeklyTasks.id, taskId))
+        .limit(1);
+      if (!taskRow) {
+        res.status(404).json({ message: "Task not found" });
+        return;
+      }
+
+      const imageId = await insertStoredImage({
+        mimeType: decoded.mimeType,
+        bytes: decoded.bytes,
+        establishment: taskRow.establishment,
+      });
+      const photoUrl = imagePublicPath(imageId);
+
       const completion = await storage.createTaskCompletion({
         taskId,
         completedBy: actor.name,
-        photo
+        photo: photoUrl,
       });
       
       const task = await storage.updateWeeklyTask(taskId, {
@@ -954,7 +978,7 @@ export async function registerRoutes(app: Express): Promise<void> {
           authorRole: actor.role,
           type: 'success',
           comment: 'Photo proof attached',
-          photo
+          photo: photoUrl,
         });
       }
       

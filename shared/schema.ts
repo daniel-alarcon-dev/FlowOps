@@ -1,8 +1,13 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, boolean, integer, numeric, index, date, unique } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, boolean, integer, numeric, index, date, unique, customType } from "drizzle-orm/pg-core";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 const quantityNumeric = (name: string) => numeric(name, { mode: "number" });
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
 
 // ============ USERS (ACTUALIZADO) ============
 export const users = pgTable("users", {
@@ -260,3 +265,19 @@ export const inventoryLogs = pgTable("inventory_logs", {
 
 export type InsertInventoryLog = typeof inventoryLogs.$inferInsert;
 export type InventoryLog = typeof inventoryLogs.$inferSelect;
+
+// ============ STORED IMAGES ============
+// Photo bytes live here so listings only carry a short URL. Avatars use the
+// same table, which keeps them after a Render deploy wipes the local disk.
+export const storedImages = pgTable("stored_images", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  mimeType: text("mime_type").notNull(),
+  bytes: bytea("bytes").notNull(),
+  establishment: text("establishment").notNull(),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
+}, (table) => ({
+  establishmentIdx: index("stored_images_establishment_idx").on(table.establishment),
+}));
+
+export type InsertStoredImage = typeof storedImages.$inferInsert;
+export type StoredImage = typeof storedImages.$inferSelect;

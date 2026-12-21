@@ -15,6 +15,7 @@ import {
   inventoryLogs,
   menuItems,
   notifications,
+  storedImages,
   taskCompletions,
   timelineEvents,
   users,
@@ -52,6 +53,7 @@ const ids = {
 const recipe = { name: "Flour", quantity: 2, unit: "grams" };
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR4kAAAAASUVORK5CYII=";
 const photo = `data:image/png;base64,${png}`;
+const storedPhoto = "/api/images/image-a";
 const newUser = { name: "New Employee", username: "new-employee", email: "new-employee@test.flowops", password: PASSWORD };
 
 type TestAgent = ReturnType<typeof request.agent>;
@@ -117,7 +119,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await pool.query(`
     TRUNCATE TABLE equipment, checklist_items, weekly_tasks, menu_items, inventory,
-      timeline_events, notifications CASCADE
+      timeline_events, notifications, stored_images, task_completions CASCADE
   `);
   await db.insert(equipment).values({ id: ids.equipment, name: "Fryer", establishment: SITE_A });
   await db.insert(checklistItems).values({
@@ -133,8 +135,14 @@ beforeEach(async () => {
   await db.insert(weeklyTasks).values({
     id: ids.task, text: "Clean freezer", assignedTo: "Team", establishment: SITE_A,
   });
+  await db.insert(storedImages).values({
+    id: "image-a",
+    mimeType: "image/png",
+    bytes: Buffer.from(png, "base64"),
+    establishment: SITE_A,
+  });
   await db.insert(taskCompletions).values({
-    id: ids.completion, taskId: ids.task, completedBy: "employeeA", photo,
+    id: ids.completion, taskId: ids.task, completedBy: "employeeA", photo: storedPhoto,
   });
   await db.insert(menuItems).values([
     { id: ids.menu, name: "Bread", category: "Sides", establishment: SITE_A },
@@ -193,7 +201,7 @@ describe("establishment-scoped resource routes", () => {
     await employee.patch(`/api/tasks/${ids.task}`).send({ completed: true }).expect(200);
     const historyPath = `/api/tasks/${ids.task}/completions`;
     const { body } = await employee.get(historyPath).expect(200);
-    expect(body).toMatchObject([{ id: ids.completion, taskId: ids.task, photo }]);
+    expect(body).toMatchObject([{ id: ids.completion, taskId: ids.task, photo: storedPhoto }]);
     await employee.delete(`/api/tasks/${ids.task}`).expect(200);
     await employee.get(historyPath).expect(404);
   });
@@ -268,7 +276,11 @@ describe("establishment-scoped resource routes", () => {
     expect(body).toHaveLength(2);
     expect(body).toEqual(expect.arrayContaining([
       expect.objectContaining({ establishment: SITE_A, text: "opening Checklist: Open kitchen completed" }),
-      expect.objectContaining({ establishment: SITE_A, text: "Weekly task completed: Clean freezer by systemAdmin", photo }),
+      expect.objectContaining({
+        establishment: SITE_A,
+        text: "Weekly task completed: Clean freezer by systemAdmin",
+        photo: expect.stringMatching(/^\/api\/images\//),
+      }),
     ]));
   });
 });

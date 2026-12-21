@@ -19,6 +19,7 @@ export interface User {
   establishment: Establishment | typeof GLOBAL_ESTABLISHMENT;
   phoneNumber?: string;
   isSystemAdmin?: boolean;
+  avatarUrl?: string | null;
 }
 
 export interface InventoryItem {

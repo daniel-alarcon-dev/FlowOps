@@ -7,6 +7,7 @@ import { LogOut, Shield, MapPin, Mail, Camera } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 // Importamos el nuevo componente
 import ProfileAvatar from '@/components/ProfileAvatar';
+import { compressImage } from '@/lib/compress-image';
 
 export default function Settings() {
   const { currentUser, logout,  } = useStore();
@@ -37,8 +38,17 @@ export default function Settings() {
     }
 
     setIsUploading(true);
+    let upload: Blob = file;
+    try {
+        upload = await compressImage(file, 512, 0.85);
+    } catch {
+        toast({ title: "Error", description: "Could not read photo.", variant: "destructive" });
+        setIsUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+    }
     const formData = new FormData();
-    formData.append('avatar', file);
+    formData.append('avatar', upload, 'avatar.jpg');
 
     try {
         const res = await fetch('/api/user/avatar', {
