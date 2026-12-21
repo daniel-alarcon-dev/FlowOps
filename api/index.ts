@@ -2,7 +2,6 @@ import "dotenv/config";
 import * as Sentry from "@sentry/node";
 import { createApp } from "./app";
 import { bootstrapSystemAdmin } from "./bootstrap";
-import { serveStatic } from "./static";
 
 // Express errors and traces are captured by the default expressIntegration.
 // That integration needs the diagnostics-channel hook installed before Express
@@ -30,10 +29,6 @@ if (sentryDsn) {
 
 async function main(): Promise<void> {
   const app = await createApp();
-
-  if (process.env.NODE_ENV === "production") {
-    serveStatic(app);
-  }
 
   await bootstrapSystemAdmin();
 
