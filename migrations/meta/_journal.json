@@ -43,6 +43,13 @@
       "when": 1797878728535,
       "tag": "0005_f2_types",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797882235263,
+      "tag": "0006_f2_images",
+      "breakpoints": true
     }
   ]
 }

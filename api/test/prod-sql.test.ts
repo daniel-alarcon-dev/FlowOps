@@ -48,35 +48,46 @@ describe("production SQL", () => {
     expect(sql).toContain("AT TIME ZONE 'UTC'");
     expect(sql).toContain(files[5]?.hash);
     expect(sql).toContain(String(files[5]?.createdAt));
-    expect(sql.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(5);
+    expect(sql).toContain("-- 0006_f2_images");
+    expect(sql).toContain('CREATE TABLE "stored_images"');
+    expect(sql).toContain("/api/images/");
+    expect(sql).toContain(files[6]?.hash);
+    expect(sql).toContain(String(files[6]?.createdAt));
+    expect(sql.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(6);
     expect(sql).not.toContain('CREATE TABLE "users"');
 
     const afterAccess = renderProdSql(["--after", "0001_f1_access"]);
     expect(afterAccess).toContain("OPERATIONAL");
     expect(afterAccess).toContain("notifications_recipient_id_idx");
     expect(afterAccess).not.toContain('ADD COLUMN "location"');
-    expect(afterAccess.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(4);
+    expect(afterAccess.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(5);
 
     const onlyIndexes = renderProdSql(["--after", "0002_equipment_status"]);
     expect(onlyIndexes).toContain("task_completions_task_id_idx");
     expect(onlyIndexes).toContain("ingredients_menu_item_id_idx");
     expect(onlyIndexes).not.toContain("OPERATIONAL");
-    expect(onlyIndexes.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(3);
+    expect(onlyIndexes.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(4);
 
     const onlyChecks = renderProdSql(["--after", "0003_f1_list_indexes"]);
     expect(onlyChecks).toContain('CREATE TABLE "daily_checks"');
     expect(onlyChecks).toContain("REF:([^|]+)");
     expect(onlyChecks).not.toContain("task_completions_task_id_idx");
-    expect(onlyChecks.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(2);
+    expect(onlyChecks.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(3);
 
     const onlyTypes = renderProdSql(["--after", "0004_f2_daily_checks"]);
     expect(onlyTypes).toContain("timestamp with time zone");
     expect(onlyTypes).toContain("USING (\"quantity\"::text)::numeric");
     expect(onlyTypes).not.toContain('CREATE TABLE "daily_checks"');
-    expect(onlyTypes.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(1);
+    expect(onlyTypes.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(2);
 
-    const none = renderProdSql(["--after", "0005_f2_types"]);
-    expect(none).toContain("No migrations after 0005_f2_types");
+    const onlyImages = renderProdSql(["--after", "0005_f2_types"]);
+    expect(onlyImages).toContain('CREATE TABLE "stored_images"');
+    expect(onlyImages).toContain("decode(regexp_replace");
+    expect(onlyImages).not.toContain("ALTER TABLE \"chat_messages\"");
+    expect(onlyImages.match(/INSERT INTO drizzle\.__drizzle_migrations/g)).toHaveLength(1);
+
+    const none = renderProdSql(["--after", "0006_f2_images"]);
+    expect(none).toContain("No migrations after 0006_f2_images");
     expect(none).not.toContain("INSERT INTO");
   });
 

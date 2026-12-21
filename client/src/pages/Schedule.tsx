@@ -2,6 +2,7 @@ import { useState, useMemo, useRef } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
 import { isPhotoDataUrl, PHOTO_MIME_TYPES } from '@shared/photos';
+import { compressImageToDataUrl } from '@/lib/compress-image';
 import { useToast } from '@/hooks/use-toast';
 import { 
   useUpdateChecklist, 
@@ -27,26 +28,6 @@ import {
 
 const TASK_PHOTO_MAX_SIDE = 1280;
 const TASK_PHOTO_JPEG_QUALITY = 0.8;
-
-/** Shrink a phone photo before upload so it stays within the server photo limit. */
-async function compressTaskPhoto(file: Blob): Promise<string> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  try {
-    const longestSide = Math.max(bitmap.width, bitmap.height, 1);
-    const scale = Math.min(1, TASK_PHOTO_MAX_SIDE / longestSide);
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Canvas is unavailable");
-    context.drawImage(bitmap, 0, 0, width, height);
-    return canvas.toDataURL("image/jpeg", TASK_PHOTO_JPEG_QUALITY);
-  } finally {
-    bitmap.close();
-  }
-}
 
 // --- COMPONENTE MINI PROGRESO CIRCULAR ---
 const CircularProgress = ({ percentage, size = 32, strokeWidth = 3, color = "text-flow-green" }: any) => {
@@ -167,7 +148,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
     if (!file) return;
     setPhotoPreview(null);
     try {
-      const photo = await compressTaskPhoto(file);
+      const photo = await compressImageToDataUrl(file, TASK_PHOTO_MAX_SIDE, TASK_PHOTO_JPEG_QUALITY);
       if (isPhotoDataUrl(photo)) {
         setPhotoPreview(photo);
         return;

@@ -105,15 +105,17 @@ export async function createApp(): Promise<Express> {
     },
   );
 
+  // Photos are compressed on the client and stored outside JSON listings.
+  // 3 MB still covers a compressed task photo or a data:image inventory icon.
   app.use(
     express.json({
-      limit: "10mb",
+      limit: "3mb",
       verify: (req, _res, buf) => {
         (req as Request & { rawBody?: Buffer }).rawBody = buf;
       },
     }),
   );
-  app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "3mb" }));
 
   if (process.env.NODE_ENV !== "test") {
     app.use((req, _res, next) => {

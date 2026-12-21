@@ -29,7 +29,7 @@ beforeAll(async () => {
     TRUNCATE TABLE
       notifications, task_completions, ingredients, sales, inventory_logs,
       chat_messages, checklist_items, weekly_tasks, timeline_events,
-      menu_items, inventory, equipment, users
+      menu_items, inventory, equipment, stored_images, users
     RESTART IDENTITY CASCADE
   `);
   const password = await bcrypt.hash(PASSWORD, 4);

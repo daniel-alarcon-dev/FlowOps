@@ -40,6 +40,7 @@ beforeAll(async () => {
       menu_items,
       inventory,
       equipment,
+      stored_images,
       users
     RESTART IDENTITY CASCADE
   `);
