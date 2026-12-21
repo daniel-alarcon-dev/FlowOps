@@ -1,10 +1,11 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
-import { useInventory, useUpdateInventory, useCreateInventory, useDeleteInventory } from '@/lib/hooks';
+import { useInventory, useUpdateInventory, useCreateInventory, useDeleteInventory, useWasteInventory } from '@/lib/hooks';
 import { ListState } from '@/components/ListState';
 import type { Inventory as InventoryType } from '@shared/schema';
 import { isUnit, UNITS, type Unit } from '@shared/access';
+import { WASTE_REASONS, type WasteReason } from '@shared/inventory';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2, Folder, ChevronLeft, Package, FolderPlus, Edit2, Search, X, FolderOpen, Link as LinkIcon, ImageOff } from 'lucide-react';
@@ -70,10 +71,12 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
   const updateMutation = useUpdateInventory();
   const createMutation = useCreateInventory();
   const deleteMutation = useDeleteInventory();
+  const wasteMutation = useWasteInventory();
 
   // Estados UI
-  const [lowCommentItem, setLowCommentItem] = useState<string | null>(null);
-  const [commentText, setCommentText] = useState("");
+  const [wasteItem, setWasteItem] = useState<InventoryType | null>(null);
+  const [wasteQty, setWasteQty] = useState("");
+  const [wasteReason, setWasteReason] = useState<WasteReason>("Expired");
   const [isChoiceOpen, setIsChoiceOpen] = useState(false);
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [isAddingFolder, setIsAddingFolder] = useState(false);
@@ -91,6 +94,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
   const [newItemQty, setNewItemQty] = useState("");
   const [newItemUnit, setNewItemUnit] = useState("units");
   const [newItemCost, setNewItemCost] = useState("");
+  const [newItemMinStock, setNewItemMinStock] = useState("");
 
   const isAdmin = currentUser?.isSystemAdmin === true;
   const canEdit = currentUser?.role === 'manager' || currentUser?.role === 'lead' || isAdmin;
@@ -181,6 +185,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
       quantity: newQty,
       unit,
       costPerUnit: parseFloat(newItemCost) || 0,
+      minStock: parseFloat(newItemMinStock) || 0,
     };
 
     const closeForm = () => {
@@ -201,7 +206,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
         },
       });
     } else {
-      createMutation.mutate({ ...data, category: currentPath || undefined, status: "OK" }, {
+      createMutation.mutate({ ...data, category: currentPath || undefined }, {
         onError,
         onSuccess: () => closeForm(),
       });
@@ -222,17 +227,22 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
     }
   };
 
-  const handleStatusChange = (id: string, newStatus: 'OK' | 'LOW' | 'OUT') => {
-    if (newStatus === 'LOW') setLowCommentItem(id);
-    else updateMutation.mutate({ id, updates: { status: newStatus, lowComment: null } });
-  };
-
-  const submitLowComment = () => {
-    if (lowCommentItem) {
-      updateMutation.mutate({ id: lowCommentItem, updates: { status: 'LOW', lowComment: commentText } });
-      setLowCommentItem(null);
-      setCommentText("");
+  const submitWaste = () => {
+    if (!wasteItem) return;
+    const quantity = parseFloat(wasteQty);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      toast({ title: "Enter a waste quantity", variant: "destructive" });
+      return;
     }
+    wasteMutation.mutate({ id: wasteItem.id, data: { quantity, reason: wasteReason } }, {
+      onError: (error) => toast({ title: "Could not record waste", description: error.message, variant: "destructive" }),
+      onSuccess: () => {
+        setWasteItem(null);
+        setWasteQty("");
+        setWasteReason("Expired");
+        toast({ title: "Waste recorded", description: `${wasteItem.name} stock was updated.` });
+      },
+    });
   };
 
   const handleNameBlur = () => {
@@ -271,7 +281,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
             </motion.button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="bg-[#1C1C1E] border-white/10 text-white">
-            <DropdownMenuItem onClick={() => { setIsAddingItem(true); setEditingItem(null); setNewItemName(""); setNewItemQty(""); setNewItemCost(""); setNewItemIcon("📦"); setImageError(false); }}>
+            <DropdownMenuItem onClick={() => { setIsAddingItem(true); setEditingItem(null); setNewItemName(""); setNewItemQty(""); setNewItemCost(""); setNewItemMinStock(""); setNewItemIcon("📦"); setImageError(false); }}>
               <Package className="w-4 h-4 mr-2 text-flow-green"/> New Product
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setIsAddingFolder(true)}>
@@ -339,7 +349,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                     className="rounded-[20px] p-5 border border-white/5 bg-card shadow-sm relative group overflow-hidden mb-3"
                 >
                     <div className="absolute top-4 right-4 flex gap-2 z-10">
-                        {canEdit && <button onClick={() => { setIsAddingItem(true); setEditingItem(item); setNewItemName(item.name); setNewItemIcon(item.emoji); setNewItemQty(String(item.quantity)); setNewItemUnit(item.unit || "units"); setNewItemCost(String(item.costPerUnit)); setImageError(false); }} className="p-2 bg-black/20 hover:bg-white/10 rounded-lg text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4"/></button>}
+                        {canEdit && <button onClick={() => { setIsAddingItem(true); setEditingItem(item); setNewItemName(item.name); setNewItemIcon(item.emoji); setNewItemQty(String(item.quantity)); setNewItemUnit(item.unit || "units"); setNewItemCost(String(item.costPerUnit ?? 0)); setNewItemMinStock(String(item.minStock ?? 0)); setImageError(false); }} className="p-2 bg-black/20 hover:bg-white/10 rounded-lg text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4"/></button>}
                         {canDelete && <button onClick={() => deleteMutation.mutate(item.id)} className="p-2 bg-black/20 hover:bg-red-500/20 rounded-lg text-muted-foreground hover:text-red-500"><Trash2 className="w-4 h-4"/></button>}
                     </div>
 
@@ -353,26 +363,26 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                         {searchQuery && item.category && <span className="text-[10px] text-muted-foreground block">in {item.category}</span>}
                         <div className="flex gap-2 mt-2">
                         <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-white font-bold border border-white/5">📊 {item.quantity} {item.unit}</span>
+                        <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-white/80 font-bold border border-white/5">Min {item.minStock ?? 0}</span>
                         {(item.costPerUnit || 0) > 0 && <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-flow-green font-bold border border-white/5">💰 {item.costPerUnit}$</span>}
                         </div>
                     </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 bg-black/20 p-1.5 rounded-xl">
-                    {(['OK', 'LOW', 'OUT'] as const).map((status) => (
-                        <button
-                            key={status}
-                            onClick={() => handleStatusChange(item.id, status)}
-                            className={cn(
-                                "py-2.5 rounded-lg text-sm font-medium transition-all",
-                                item.status === status 
-                                    ? (status === 'OK' ? "bg-flow-green text-black font-bold" : status === 'LOW' ? "bg-flow-yellow text-black font-bold" : "bg-flow-red text-white font-bold")
-                                    : "text-muted-foreground hover:bg-white/5"
-                            )}
-                        >
-                            {status}
-                        </button>
-                    ))}
+                    <div className="flex items-center gap-2">
+                    <span className={cn(
+                      "flex-1 py-2.5 rounded-xl text-sm font-bold text-center",
+                      item.status === "OK" ? "bg-flow-green text-black" : item.status === "LOW" ? "bg-flow-yellow text-black" : "bg-flow-red text-white",
+                    )}>
+                      {item.status}
+                    </span>
+                    <Button
+                      type="button"
+                      onClick={() => { setWasteItem(item); setWasteQty(""); setWasteReason("Expired"); }}
+                      className="bg-white/10 hover:bg-white/15 text-white"
+                    >
+                      Record waste
+                    </Button>
                     </div>
                     
                     {item.status === 'LOW' && item.lowComment && <div className="mt-3 bg-flow-yellow/10 p-3 rounded-lg border border-flow-yellow/10 text-xs text-flow-yellow italic">"{item.lowComment}"</div>}
@@ -384,7 +394,26 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
       </ListState>
 
       {/* --- MODALES --- */}
-      <Dialog open={!!lowCommentItem} onOpenChange={() => setLowCommentItem(null)}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>Low Stock Note</DialogTitle></DialogHeader><Input autoFocus value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Quantity left..." className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={submitLowComment} className="w-full bg-flow-yellow text-black font-bold">Save</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={!!wasteItem} onOpenChange={(open) => { if (!open) setWasteItem(null); }}>
+        <DialogContent className="bg-[#1C1C1E] border-white/10 text-white">
+          <DialogHeader><DialogTitle>Record waste{wasteItem ? `: ${wasteItem.name}` : ""}</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <Input autoFocus type="number" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} placeholder="Quantity wasted" className="bg-black/20 border-white/10" />
+            <select
+              className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-white"
+              value={wasteReason}
+              onChange={(e) => setWasteReason(e.target.value as WasteReason)}
+            >
+              {WASTE_REASONS.map((reason) => (
+                <option className="bg-[#1C1C1E]" key={reason} value={reason}>{reason}</option>
+              ))}
+            </select>
+          </div>
+          <DialogFooter>
+            <Button onClick={submitWaste} disabled={wasteMutation.isPending} className="w-full bg-flow-red text-white font-bold">Save waste</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       
       {/* CREAR CARPETA */}
       <Dialog open={isAddingFolder} onOpenChange={setIsAddingFolder}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>New Folder</DialogTitle></DialogHeader><Input autoFocus value={newFolderName} onChange={e=>setNewFolderName(e.target.value)} placeholder="Folder Name" className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={handleCreateFolder} className="w-full bg-blue-500 text-black font-bold">Create</Button></DialogFooter></DialogContent></Dialog>
@@ -439,7 +468,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 mt-4">
+            <div className="grid grid-cols-2 gap-3 mt-4">
               <div>
                 <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Qty</label>
                 <Input type="number" value={newItemQty} onChange={(e) => setNewItemQty(e.target.value)} placeholder="0" className="bg-black/20 border-white/10"/>
@@ -469,6 +498,11 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
               <div>
                 <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Cost ($)</label>
                 <Input type="number" value={newItemCost} onChange={(e) => setNewItemCost(e.target.value)} placeholder="0.00" className="bg-black/20 border-white/10"/>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Min stock</label>
+                <Input type="number" value={newItemMinStock} onChange={(e) => setNewItemMinStock(e.target.value)} placeholder="0" className="bg-black/20 border-white/10"/>
               </div>
             </div>
           </div>

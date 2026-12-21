@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ESTABLISHMENTS, GLOBAL_ESTABLISHMENT, UNITS, USER_ROLES } from "./access";
+import { WASTE_REASONS } from "./inventory";
 import { isPhotoDataUrl, MAX_PHOTO_LENGTH } from "./photos";
 
 const establishmentSchema = z.enum(ESTABLISHMENTS);
@@ -64,12 +65,17 @@ const inventoryFields = {
   emoji: inventoryIcon,
   name,
   category: optionalText(80),
-  status: z.enum(["OK", "LOW", "OUT"]).optional(),
   quantity: z.number().nonnegative().max(maxQuantity).optional(),
   unit: unitSchema.optional(),
   costPerUnit: z.number().nonnegative().max(maxQuantity).nullable().optional(),
+  minStock: z.number().nonnegative().max(maxQuantity).optional(),
   lowComment: notes,
 };
+
+export const wasteInventorySchema = z.object({
+  quantity: z.number().positive().max(maxQuantity),
+  reason: z.enum(WASTE_REASONS),
+}).strict();
 
 export const createInventorySchema = z.object({ ...inventoryFields, ...establishmentOverride }).strict();
 export const inventoryPatchSchema = patchSchema(inventoryFields);

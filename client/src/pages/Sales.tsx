@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
-import { useMenu, useCreateSale, useSales, useInventoryLogs } from '@/lib/hooks';
+import { useMenu, useCreateSale, useSales, useInventoryLogs, useInventory, useWasteInventory } from '@/lib/hooks';
+import { WASTE_REASONS, type WasteReason } from '@shared/inventory';
+import type { Inventory } from '@shared/schema';
 import { ListState, LoadMore } from '@/components/ListState';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from "@/components/ui/button";
@@ -57,8 +59,13 @@ export default function Sales() {
   const salesHistory = salesData?.sales ?? [];
   const logsQuery = useInventoryLogs();
   const inventoryLogs = logsQuery.data?.pages.flat() ?? []; 
+  const { data: inventory = [] as Inventory[] } = useInventory();
   const createSaleMutation = useCreateSale();
+  const wasteMutation = useWasteInventory();
   const { toast } = useToast();
+  const [wasteItemId, setWasteItemId] = useState("");
+  const [wasteQty, setWasteQty] = useState("");
+  const [wasteReason, setWasteReason] = useState<WasteReason>("Expired");
 
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   
@@ -149,10 +156,32 @@ export default function Sales() {
     } else {
         doc.text("Type: Inventory Log", 14, 30);
         // Aquí ajustamos las cabeceras para que sean sobre INVENTARIO
-        const tableData = inventoryLogs.map((log: any) => [formatTime(log.date), log.itemName, log.change > 0 ? `+${log.change}` : log.change, log.reason, log.user]);
-        autoTable(doc, { head: [['Date', 'Stock Item', 'Adjustment', 'Reason', 'User']], body: tableData, startY: 40 });
+        const tableData = inventoryLogs.map((log) => [
+          formatTime(log.date),
+          log.itemName,
+          log.change > 0 ? `+${log.change}` : log.change,
+          log.reason,
+          log.cost != null ? log.cost : "",
+          log.user,
+        ]);
+        autoTable(doc, { head: [['Date', 'Stock Item', 'Adjustment', 'Reason', 'Cost', 'User']], body: tableData, startY: 40 });
     }
     doc.save(`Report_${monthPrefix}.pdf`);
+  };
+
+  const handleWaste = () => {
+    const quantity = parseFloat(wasteQty);
+    if (!wasteItemId || !Number.isFinite(quantity) || quantity <= 0) {
+      toast({ title: "Choose an item and a waste quantity", variant: "destructive" });
+      return;
+    }
+    wasteMutation.mutate({ id: wasteItemId, data: { quantity, reason: wasteReason } }, {
+      onError: (error) => toast({ title: "Could not record waste", description: error.message, variant: "destructive" }),
+      onSuccess: () => {
+        setWasteQty("");
+        toast({ title: "Waste recorded" });
+      },
+    });
   };
 
   const handleSubmit = async () => {
@@ -264,6 +293,42 @@ export default function Sales() {
           </Button>
         </section>
 
+        <section className="bg-black/20 rounded-[24px] border border-white/5 p-5 space-y-4">
+          <div>
+            <h3 className="font-bold text-white">Record waste</h3>
+            <p className="text-xs text-muted-foreground">Waste deducts stock and recalculates the item status.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3">
+            <select
+              className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-white"
+              value={wasteItemId}
+              onChange={(e) => setWasteItemId(e.target.value)}
+            >
+              <option className="bg-[#1C1C1E]" value="">Select inventory item</option>
+              {inventory.map((item: Inventory) => (
+                <option className="bg-[#1C1C1E]" key={item.id} value={item.id}>
+                  {item.name} ({item.quantity ?? 0} {item.unit})
+                </option>
+              ))}
+            </select>
+            <div className="grid grid-cols-2 gap-3">
+              <Input type="number" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} placeholder="Quantity" className="bg-black/20 border-white/10" />
+              <select
+                className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-white"
+                value={wasteReason}
+                onChange={(e) => setWasteReason(e.target.value as WasteReason)}
+              >
+                {WASTE_REASONS.map((reason) => (
+                  <option className="bg-[#1C1C1E]" key={reason} value={reason}>{reason}</option>
+                ))}
+              </select>
+            </div>
+            <Button onClick={handleWaste} disabled={wasteMutation.isPending} className="w-full bg-flow-red text-white font-bold">
+              Save waste
+            </Button>
+          </div>
+        </section>
+
         {/* === SECTION 3: TRANSACTION HISTORY === */}
         <section className="pt-6 border-t border-white/10 space-y-6">
           <div className="flex items-center justify-between">
@@ -339,6 +404,9 @@ export default function Sales() {
                                         <div className="font-bold text-white">{log.itemName}</div>
                                         <div className="flex items-center gap-2 mt-1">
                                             <span className="text-[10px] bg-white/10 px-1.5 py-0.5 rounded text-white/70 uppercase tracking-wider">{log.reason}</span>
+                                            {log.cost != null && log.cost > 0 && (
+                                              <span className="text-[10px] text-flow-yellow">{log.cost}$</span>
+                                            )}
                                             <span className="text-[10px] text-muted-foreground flex items-center gap-1"><History className="w-3 h-3" /> {log.user}</span>
                                         </div>
                                     </td>

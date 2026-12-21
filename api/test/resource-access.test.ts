@@ -411,8 +411,8 @@ describe("strict write requests", () => {
 
   it("enforces bounds and enums on creates without requiring nonzero stock", async () => {
     const manager = await login("managerA");
-    const stock = { name: "Flour", emoji: "🌾", unit: "kg", status: "OK", quantity: 0 };
-    for (const invalid of [{ quantity: -1 }, { quantity: 1_000_001 }, { status: "Empty" }, { name: "x".repeat(121) }]) {
+    const stock = { name: "Flour", emoji: "🌾", unit: "kg", quantity: 0 };
+    for (const invalid of [{ quantity: -1 }, { quantity: 1_000_001 }, { status: "OK" }, { minStock: -1 }, { name: "x".repeat(121) }]) {
       await manager.post("/api/inventory").send({ ...stock, ...invalid }).expect(400);
     }
     await manager.post("/api/equipment").send({ name: "Oven", status: "OPERATIONAL" }).expect(400);

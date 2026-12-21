@@ -42,14 +42,13 @@ export const inventory = pgTable("inventory", {
   name: text("name").notNull(),
   category: text("category"),
   
-  // Mantenemos status para compatibilidad visual
+  // Recalculated from quantity and minStock on every stock change.
   status: text("status").notNull().default('OK'), 
   
-  // --- NUEVOS CAMPOS PARA EL CÁLCULO DE MERMAS ---
-  quantity: quantityNumeric("quantity").default(0),      // Ej: 5.5
-  unit: text("unit").default('units'),        // Ej: 'kg', 'L', 'box'
-  costPerUnit: quantityNumeric("cost_per_unit"),         // Ej: 10.50 (Coste por kg/unidad)
-  // ------------------------------------------------
+  quantity: quantityNumeric("quantity").default(0),
+  unit: text("unit").default('units'),
+  costPerUnit: quantityNumeric("cost_per_unit"),
+  minStock: quantityNumeric("min_stock").default(0),
   
   establishment: text("establishment").notNull(),
   lastUpdated: timestamptz("last_updated").defaultNow().notNull(),
@@ -254,7 +253,8 @@ export const inventoryLogs = pgTable("inventory_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   itemName: text("item_name").notNull(),
   change: quantityNumeric("change").notNull(),    // Puede ser decimal (ej: 1.5 kg)
-  reason: text("reason").notNull(),    // "Restock", "Waste", etc.
+  reason: text("reason").notNull(),    // "New Item", "Adjustment", "Sale", or a waste reason
+  cost: quantityNumeric("cost"),
   user: text("user").notNull(),        // Quién hizo el cambio
   date: timestamptz("date").defaultNow().notNull(),
   establishment: text("establishment").notNull(),

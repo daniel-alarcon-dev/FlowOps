@@ -130,6 +130,19 @@ export function useUpdateInventory() {
   });
 }
 
+export function useWasteInventory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof api.inventory.waste>[1] }) =>
+      api.inventory.waste(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      queryClient.invalidateQueries({ queryKey: ['timeline'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-logs'] });
+    },
+  });
+}
+
 export function useDeleteInventory() {
   const queryClient = useQueryClient();
   return useMutation({
