@@ -36,6 +36,13 @@
       "when": 1797697099730,
       "tag": "0004_f2_daily_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797878728535,
+      "tag": "0005_f2_types",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import connectPgSimple from "connect-pg-simple";
 import { pool } from "./db";
 import { catchAsyncRouteErrors, errorHandler } from "./errors";
 import { registerRoutes } from "./routes";
+import { servePublicAssets, serveSpaFallback } from "./static";
 
 const UPLOAD_IMAGE_EXTENSIONS = new Set([".jpg", ".png", ".webp"]);
 
@@ -57,6 +58,11 @@ export async function createApp(): Promise<Express> {
   });
   app.use("/api/auth/login", authLimiter);
   app.use("/api/auth/register", authLimiter);
+
+  // Hashed assets and other build files skip the session store.
+  if (process.env.NODE_ENV === "production") {
+    servePublicAssets(app);
+  }
 
   const PgStore = connectPgSimple(session);
   app.use(
@@ -119,6 +125,10 @@ export async function createApp(): Promise<Express> {
   catchAsyncRouteErrors(app);
   await registerRoutes(app);
   app.use(errorHandler);
+
+  if (process.env.NODE_ENV === "production") {
+    serveSpaFallback(app);
+  }
 
   return app;
 }

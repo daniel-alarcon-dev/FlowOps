@@ -3,21 +3,64 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 
-// 1. Definimos __dirname manualmente (necesario en Node moderno)
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export function serveStatic(app: Express) {
-  // 2. Apuntamos a la carpeta 'dist/public' que Vite acaba de construir
-  // Subimos un nivel (..) desde 'api' para encontrar 'dist'
-  const distPath = path.resolve(__dirname, "..", "dist", "public");
+const HASHED_ASSET_CACHE = "public, max-age=31536000, immutable";
+const ROOT_STATIC_CACHE = "public, max-age=3600";
+const INDEX_CACHE = "no-cache";
 
-  // Servir archivos estáticos (JS, CSS, imágenes)
-  app.use(express.static(distPath));
+export function defaultDistPath(): string {
+  return path.resolve(__dirname, "..", "dist", "public");
+}
 
-  // Any route the static files did not handle is a client-side route.
-  // A pathless middleware matches those requests on Express 4 and Express 5.
-  app.use((_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+/**
+ * Serves hashed `/assets/*` and other files from the Vite build.
+ * Register this before the session middleware so a static hit never opens a session.
+ * A missing `/assets/*` file is a real 404, not the SPA shell.
+ */
+export function servePublicAssets(app: Express, distPath: string = defaultDistPath()): void {
+  const assetsPath = path.join(distPath, "assets");
+
+  app.use("/assets", express.static(assetsPath, {
+    index: false,
+    fallthrough: true,
+    immutable: true,
+    maxAge: "1y",
+    setHeaders(res) {
+      res.setHeader("Cache-Control", HASHED_ASSET_CACHE);
+    },
+  }));
+  app.use("/assets", (_req, res) => {
+    res.sendStatus(404);
   });
+
+  app.use(express.static(distPath, {
+    index: false,
+    fallthrough: true,
+    maxAge: "1h",
+    setHeaders(res) {
+      res.setHeader("Cache-Control", ROOT_STATIC_CACHE);
+    },
+  }));
+}
+
+/** Client-side routes. API and upload paths stay with the handlers registered earlier. */
+export function serveSpaFallback(app: Express, distPath: string = defaultDistPath()): void {
+  const indexPath = path.resolve(distPath, "index.html");
+
+  app.use((req, res, next) => {
+    if (req.path.startsWith("/api") || req.path.startsWith("/uploads") || req.path.startsWith("/assets")) {
+      next();
+      return;
+    }
+    res.setHeader("Cache-Control", INDEX_CACHE);
+    res.sendFile(indexPath);
+  });
+}
+
+/** Production helper: assets first, then the SPA shell. Prefer the split functions in `createApp`. */
+export function serveStatic(app: Express, distPath: string = defaultDistPath()): void {
+  servePublicAssets(app, distPath);
+  serveSpaFallback(app, distPath);
 }

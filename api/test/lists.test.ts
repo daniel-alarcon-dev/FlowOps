@@ -82,10 +82,10 @@ describe("list limits", () => {
     await pool.query(`
       INSERT INTO timeline_events (id, text, establishment, author, author_role, type, timestamp)
       VALUES
-        ('tie-1', 'Tie 1', $1, 'Lists Editor', 'manager', 'info', TIMESTAMP '2026-06-01 12:00:00.123456'),
-        ('tie-2', 'Tie 2', $1, 'Lists Editor', 'manager', 'info', TIMESTAMP '2026-06-01 12:00:00.123456'),
-        ('tie-3', 'Tie 3', $1, 'Lists Editor', 'manager', 'info', TIMESTAMP '2026-06-01 12:00:00.123456'),
-        ('tie-4', 'Tie 4', $1, 'Lists Editor', 'manager', 'info', TIMESTAMP '2026-06-01 12:00:00.123456')
+        ('tie-1', 'Tie 1', $1, 'Lists Editor', 'manager', 'info', TIMESTAMPTZ '2026-06-01 12:00:00.123456+00'),
+        ('tie-2', 'Tie 2', $1, 'Lists Editor', 'manager', 'info', TIMESTAMPTZ '2026-06-01 12:00:00.123456+00'),
+        ('tie-3', 'Tie 3', $1, 'Lists Editor', 'manager', 'info', TIMESTAMPTZ '2026-06-01 12:00:00.123456+00'),
+        ('tie-4', 'Tie 4', $1, 'Lists Editor', 'manager', 'info', TIMESTAMPTZ '2026-06-01 12:00:00.123456+00')
     `, [BISON]);
 
     const first = await editor.get("/api/timeline?limit=2").expect(200);

@@ -1,5 +1,8 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, boolean, integer, real, index, date, unique } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, boolean, integer, numeric, index, date, unique } from "drizzle-orm/pg-core";
+
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+const quantityNumeric = (name: string) => numeric(name, { mode: "number" });
 
 // ============ USERS (ACTUALIZADO) ============
 export const users = pgTable("users", {
@@ -16,7 +19,7 @@ export const users = pgTable("users", {
   establishment: text("establishment").notNull(), // 'Bison Den' | 'Trailblazer Café' | 'Global'
   phoneNumber: text("phone_number"),
   isSystemAdmin: boolean("is_system_admin").notNull().default(false),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
   avatarUrl: text("avatar_url"),
 }, (table) => ({
   establishmentIdx: index("users_establishment_idx").on(table.establishment),
@@ -38,13 +41,13 @@ export const inventory = pgTable("inventory", {
   status: text("status").notNull().default('OK'), 
   
   // --- NUEVOS CAMPOS PARA EL CÁLCULO DE MERMAS ---
-  quantity: real("quantity").default(0),      // Ej: 5.5
+  quantity: quantityNumeric("quantity").default(0),      // Ej: 5.5
   unit: text("unit").default('units'),        // Ej: 'kg', 'L', 'box'
-  costPerUnit: real("cost_per_unit"),         // Ej: 10.50 (Coste por kg/unidad)
+  costPerUnit: quantityNumeric("cost_per_unit"),         // Ej: 10.50 (Coste por kg/unidad)
   // ------------------------------------------------
   
   establishment: text("establishment").notNull(),
-  lastUpdated: timestamp("last_updated").defaultNow().notNull(),
+  lastUpdated: timestamptz("last_updated").defaultNow().notNull(),
   updatedBy: text("updated_by").notNull(),
   lowComment: text("low_comment"),
 }, (table) => ({
@@ -79,7 +82,7 @@ export const checklistItems = pgTable("checklist_items", {
   listType: text("list_type").notNull(), // 'opening' | 'shift' | 'closing'
   establishment: text("establishment").notNull(),
   completed: boolean("completed").notNull().default(false),
-  completedAt: timestamp("completed_at"),
+  completedAt: timestamptz("completed_at"),
   completedBy: text("completed_by"),
   assignedTo: text("assigned_to"),
   notes: text("notes"),
@@ -97,7 +100,7 @@ export const weeklyTasks = pgTable("weekly_tasks", {
   establishment: text("establishment").notNull(),
   assignedTo: text("assigned_to").notNull(),
   completed: boolean("completed").notNull().default(false),
-  completedAt: timestamp("completed_at"),
+  completedAt: timestamptz("completed_at"),
   notes: text("notes"),
 }, (table) => ({
   establishmentCompletedIdx: index("weekly_tasks_establishment_completed_at_idx").on(table.establishment, table.completedAt),
@@ -115,7 +118,7 @@ export const dailyChecks = pgTable("daily_checks", {
   userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
   checkDate: date("check_date", { mode: "string" }).notNull(),
   establishment: text("establishment").notNull(),
-  completedAt: timestamp("completed_at").defaultNow().notNull(),
+  completedAt: timestamptz("completed_at").defaultNow().notNull(),
 }, (table) => ({
   establishmentDateIdx: index("daily_checks_establishment_check_date_idx").on(table.establishment, table.checkDate),
   itemDateUnique: unique("daily_checks_checklist_item_id_check_date_unique").on(table.checklistItemId, table.checkDate),
@@ -128,7 +131,7 @@ export type DailyCheck = typeof dailyChecks.$inferSelect;
 export const taskCompletions = pgTable("task_completions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   taskId: varchar("task_id").notNull().references(() => weeklyTasks.id, { onDelete: 'cascade' }),
-  completedAt: timestamp("completed_at").defaultNow().notNull(),
+  completedAt: timestamptz("completed_at").defaultNow().notNull(),
   completedBy: text("completed_by").notNull(),
   photo: text("photo").notNull(),
 }, (table) => ({
@@ -145,7 +148,7 @@ export const chatMessages = pgTable("chat_messages", {
   establishment: text("establishment").notNull(),
   sender: text("sender").notNull(),
   senderRole: text("sender_role").notNull(),
-  timestamp: timestamp("timestamp").defaultNow().notNull(),
+  timestamp: timestamptz("timestamp").defaultNow().notNull(),
   type: text("type").notNull().default('text'), // 'text' | 'action'
 }, (table) => ({
   establishmentTimestampIdx: index("chat_messages_establishment_timestamp_idx").on(table.establishment, table.timestamp),
@@ -161,7 +164,7 @@ export const timelineEvents = pgTable("timeline_events", {
   establishment: text("establishment").notNull(),
   author: text("author").notNull(),
   authorRole: text("author_role").notNull(),
-  timestamp: timestamp("timestamp").defaultNow().notNull(),
+  timestamp: timestamptz("timestamp").defaultNow().notNull(),
   type: text("type").notNull(), // 'alert' | 'info' | 'success' | 'warning'
   comment: text("comment"),
   photo: text("photo"),
@@ -193,7 +196,7 @@ export const ingredients = pgTable("ingredients", {
   // ------------------------------------------
 
   name: text("name").notNull(),
-  quantity: real("quantity").notNull(),
+  quantity: quantityNumeric("quantity").notNull(),
   unit: text("unit").notNull(), 
   notes: text("notes"),
 }, (table) => ({
@@ -214,7 +217,7 @@ export const notifications = pgTable("notifications", {
   message: text("message").notNull(),
   relatedUserId: varchar("related_user_id"),
   isRead: boolean("is_read").notNull().default(false),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
 }, (table) => ({
   recipientIdx: index("notifications_recipient_id_idx").on(table.recipientId),
 }));
@@ -231,7 +234,7 @@ export const sales = pgTable("sales", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   menuItemId: varchar("menu_item_id").references(() => menuItems.id, { onDelete: "set null" }),
   quantitySold: integer("quantity_sold").notNull(), // Ej: 3
-  date: timestamp("date").defaultNow().notNull(),
+  date: timestamptz("date").defaultNow().notNull(),
   establishment: text("establishment").notNull(), // Importante para filtrar por local
 }, (table) => ({
   establishmentIdx: index("sales_establishment_idx").on(table.establishment),
@@ -245,10 +248,10 @@ export type Sale = typeof sales.$inferSelect;
 export const inventoryLogs = pgTable("inventory_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   itemName: text("item_name").notNull(),
-  change: real("change").notNull(),    // Puede ser decimal (ej: 1.5 kg)
+  change: quantityNumeric("change").notNull(),    // Puede ser decimal (ej: 1.5 kg)
   reason: text("reason").notNull(),    // "Restock", "Waste", etc.
   user: text("user").notNull(),        // Quién hizo el cambio
-  date: timestamp("date").defaultNow().notNull(),
+  date: timestamptz("date").defaultNow().notNull(),
   establishment: text("establishment").notNull(),
   inventoryItemId: varchar("inventory_item_id").references(() => inventory.id, { onDelete: "set null" }),
 }, (table) => ({

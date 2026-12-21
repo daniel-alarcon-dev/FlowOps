@@ -1269,8 +1269,8 @@ export async function registerRoutes(app: Express): Promise<void> {
       .orderBy(desc(sales.date))
       .limit(500);
 
-    // Stored timestamps are UTC wall time. Group on the Denver calendar day.
-    const saleDay = sql<string>`to_char((${sales.date} AT TIME ZONE 'UTC') AT TIME ZONE 'America/Denver', 'YYYY-MM-DD')`;
+    // Stored timestamps are timestamptz. Group on the Denver calendar day.
+    const saleDay = sql<string>`to_char(${sales.date} AT TIME ZONE 'America/Denver', 'YYYY-MM-DD')`;
     const grouped = await db.select({
       date: saleDay,
       menuItemId: sales.menuItemId,
