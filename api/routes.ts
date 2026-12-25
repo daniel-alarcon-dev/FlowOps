@@ -30,8 +30,11 @@ import {
   updateUserSchema,
   updateUserWithRoleSchema,
   wasteInventorySchema,
+  wasteReportQuerySchema,
 } from "@shared/requests";
 import { inventoryStatus, wasteCost } from "@shared/inventory";
+import { chatHeartbeatMs, publishChat, subscribeChat } from "./chat-hub";
+import { loadWasteReport } from "./waste-report";
 import { db } from "./db";
 import { eq, and, asc, desc, gte, lte, sql, count } from "drizzle-orm";
 import {
@@ -40,8 +43,8 @@ import {
 } from "@shared/access";
 import { asyncHandler } from "./errors";
 import {
-  ingredientsByMenuItem, listInventoryLogs, listNotifications, listTaskCompletions,
-  listTaskHistory, listTimeline, readListPage,
+  ingredientsByMenuItem, listChatMessages, listChatMessagesAfter, listInventoryLogs,
+  listNotifications, listTaskCompletions, listTaskHistory, listTimeline, readListPage,
 } from "./pages";
 import {
   users, inventory, inventoryLogs, equipment, checklistItems, weeklyTasks, dailyChecks,
@@ -726,6 +729,21 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.json(logs);
   });
 
+  app.get("/api/waste-report", async (req: Request, res: Response) => {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    const query = wasteReportQuerySchema.parse({
+      from: typeof req.query.from === "string" ? req.query.from : undefined,
+      to: typeof req.query.to === "string" ? req.query.to : undefined,
+    });
+    const report = await loadWasteReport({
+      establishment: isGlobalUser(actor) ? undefined : actor.establishment,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+    });
+    res.json(report);
+  });
+
   // ==================== EQUIPMENT ====================
   app.get("/api/equipment", async (req: Request, res: Response) => {
     const actor = req.session.user;
@@ -1076,10 +1094,75 @@ export async function registerRoutes(app: Express): Promise<void> {
   app.get("/api/chat", async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
-    const messages = isGlobalUser(actor)
-      ? await storage.getAllChatMessages()
-      : await storage.getChatMessagesByEstablishment(actor.establishment);
+    const messages = await listChatMessages(
+      isGlobalUser(actor) ? undefined : actor.establishment,
+      readListPage(req),
+    );
     res.json(messages);
+  });
+
+  // Server-sent events for the signed-in user's establishment. No compression:
+  // buffering this stream would delay messages and heartbeats.
+  app.get("/api/chat/stream", requireAuth, async (req: Request, res: Response) => {
+    const actor = req.session.user;
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
+
+    req.socket.setTimeout(0);
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+
+    const establishment = isGlobalUser(actor) ? undefined : actor.establishment;
+    const seen = new Set<string>();
+    let replaying = true;
+    const pending: Array<Parameters<typeof publishChat>[0]> = [];
+
+    const writeEvent = (message: Parameters<typeof publishChat>[0]) => {
+      if (seen.has(message.id) || res.writableEnded) return;
+      seen.add(message.id);
+      res.write(`id: ${message.id}\n`);
+      res.write("event: message\n");
+      res.write(`data: ${JSON.stringify(message)}\n\n`);
+    };
+
+    const unsubscribe = subscribeChat(establishment, (message) => {
+      if (replaying) {
+        pending.push(message);
+        return;
+      }
+      writeEvent(message);
+    });
+
+    res.flushHeaders();
+
+    const heartbeat = setInterval(() => {
+      if (!res.writableEnded) res.write(": ping\n\n");
+    }, chatHeartbeatMs());
+
+    const close = () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    };
+    req.on("close", close);
+    res.on("close", close);
+
+    try {
+      const lastEventId = req.get("Last-Event-ID")?.trim();
+      if (lastEventId && lastEventId.length <= 80) {
+        const missed = await listChatMessagesAfter(establishment, lastEventId);
+        for (const message of missed) writeEvent(message);
+      }
+    } catch (error) {
+      console.error("Chat stream catch-up error:", error);
+      close();
+      res.end();
+      return;
+    }
+
+    replaying = false;
+    for (const message of pending) writeEvent(message);
   });
   
   app.post("/api/chat", async (req: Request, res: Response) => {
@@ -1089,8 +1172,13 @@ export async function registerRoutes(app: Express): Promise<void> {
     const establishment = establishmentForCreate(actor, requested);
     try {
       const message = await storage.createChatMessage({
-        ...data, establishment, sender: actor.name, senderRole: actor.role,
+        ...data,
+        establishment,
+        sender: actor.name,
+        senderId: actor.id,
+        senderRole: actor.role,
       });
+      publishChat(message);
       res.status(201).json(message);
     } catch {
       res.status(500).json({ message: "Failed to send message" });

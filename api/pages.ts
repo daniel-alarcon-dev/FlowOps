@@ -1,8 +1,8 @@
 import type { Request } from "express";
 import { and, desc, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import {
-  ingredients, inventoryLogs, notifications, taskCompletions, timelineEvents,
-  type Ingredient, type InventoryLog, type Notification, type TaskCompletion, type TimelineEvent,
+  chatMessages, ingredients, inventoryLogs, notifications, taskCompletions, timelineEvents,
+  type ChatMessage, type Ingredient, type InventoryLog, type Notification, type TaskCompletion, type TimelineEvent,
 } from "@shared/schema";
 import { db } from "./db";
 
@@ -55,6 +55,14 @@ function olderThan(dateColumn: AnyColumn, idColumn: AnyColumn, beforeId: string)
   )`;
 }
 
+function newerThan(dateColumn: AnyColumn, idColumn: AnyColumn, afterId: string): SQL {
+  return sql`(${dateColumn}, ${idColumn}) > (
+    SELECT ${dateColumn}, ${idColumn}
+    FROM ${dateColumn.table}
+    WHERE ${eq(idColumn, afterId)}
+  )`;
+}
+
 async function pageDescending<T>(
   page: ListPage,
   isVisible: (beforeId: string) => Promise<boolean>,
@@ -83,6 +91,43 @@ export function listTimeline(establishment: string | undefined, page: ListPage):
       .orderBy(desc(timelineEvents.timestamp), desc(timelineEvents.id))
       .limit(page.limit),
   );
+}
+
+export function listChatMessages(establishment: string | undefined, page: ListPage): Promise<ChatMessage[]> {
+  const scope = establishment ? eq(chatMessages.establishment, establishment) : undefined;
+  return pageDescending(
+    page,
+    async (id) => {
+      const [row] = await db.select({ id: chatMessages.id })
+        .from(chatMessages)
+        .where(and(scope, eq(chatMessages.id, id)))
+        .limit(1);
+      return row !== undefined;
+    },
+    async (beforeId) => {
+      const newestFirst = await db.select().from(chatMessages)
+        .where(and(scope, beforeId ? olderThan(chatMessages.timestamp, chatMessages.id, beforeId) : undefined))
+        .orderBy(desc(chatMessages.timestamp), desc(chatMessages.id))
+        .limit(page.limit);
+      return newestFirst.reverse();
+    },
+  );
+}
+
+/** Messages after a Last-Event-ID, oldest first, so a reconnect can catch up from the database. */
+export async function listChatMessagesAfter(
+  establishment: string | undefined,
+  afterId: string,
+): Promise<ChatMessage[]> {
+  const scope = establishment ? eq(chatMessages.establishment, establishment) : undefined;
+  const [cursor] = await db.select({ id: chatMessages.id })
+    .from(chatMessages)
+    .where(and(scope, eq(chatMessages.id, afterId)))
+    .limit(1);
+  if (!cursor) return [];
+  return db.select().from(chatMessages)
+    .where(and(scope, newerThan(chatMessages.timestamp, chatMessages.id, afterId)))
+    .orderBy(chatMessages.timestamp, chatMessages.id);
 }
 
 export function listInventoryLogs(establishment: string | undefined, page: ListPage): Promise<InventoryLog[]> {

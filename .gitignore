@@ -25,3 +25,8 @@ generated-icon.png
 *.log
 .DS_Store
 .test-db-url
+.e2e-db-url
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

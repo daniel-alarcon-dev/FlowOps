@@ -10,6 +10,7 @@
     "start": "tsx --import @sentry/node/import script/start.mjs",
     "check": "tsc",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx script/db-migrate.ts",
     "db:prod-sql": "tsx script/db-prod-sql.ts"
@@ -86,6 +87,7 @@
     "zustand": "^5.0.9"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@sentry/vite-plugin": "^11.9.0",
     "@tailwindcss/vite": "^4.1.14",
     "@types/connect-pg-simple": "^7.0.3",

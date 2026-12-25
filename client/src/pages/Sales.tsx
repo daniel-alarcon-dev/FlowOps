@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
-import { useMenu, useCreateSale, useSales, useInventoryLogs, useInventory, useWasteInventory } from '@/lib/hooks';
+import { useMenu, useCreateSale, useSales, useInventoryLogs, useInventory, useWasteInventory, useWasteReport } from '@/lib/hooks';
 import { WASTE_REASONS, type WasteReason } from '@shared/inventory';
 import type { Inventory } from '@shared/schema';
 import { ListState, LoadMore } from '@/components/ListState';
@@ -62,6 +62,8 @@ export default function Sales() {
   const { data: inventory = [] as Inventory[] } = useInventory();
   const createSaleMutation = useCreateSale();
   const wasteMutation = useWasteInventory();
+  const wasteReportQuery = useWasteReport();
+  const wasteReport = wasteReportQuery.data;
   const { toast } = useToast();
   const [wasteItemId, setWasteItemId] = useState("");
   const [wasteQty, setWasteQty] = useState("");
@@ -327,6 +329,54 @@ export default function Sales() {
               Save waste
             </Button>
           </div>
+        </section>
+
+        <section className="bg-black/20 rounded-[24px] border border-white/5 p-5 space-y-4">
+          <div>
+            <h3 className="font-bold text-white">Waste report</h3>
+            <p className="text-xs text-muted-foreground">Totals from recorded waste, grouped by reason and item.</p>
+          </div>
+          <ListState
+            isLoading={wasteReportQuery.isLoading}
+            isError={wasteReportQuery.isError}
+            isEmpty={!wasteReport || wasteReport.byReason.length === 0}
+            emptyLabel="No waste recorded yet."
+            errorLabel="Waste report could not be loaded."
+            onRetry={() => { void wasteReportQuery.refetch(); }}
+          >
+            {wasteReport && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Quantity wasted</p>
+                    <p className="text-lg font-bold text-white">{wasteReport.totalQuantity}</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Waste cost</p>
+                    <p className="text-lg font-bold text-flow-yellow">{wasteReport.totalCost}$</p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase text-muted-foreground">By reason</p>
+                  {wasteReport.byReason.map((row) => (
+                    <div key={row.reason} className="flex items-center justify-between text-sm text-white">
+                      <span>{row.reason}</span>
+                      <span className="text-muted-foreground">{row.quantity} · {row.cost}$</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase text-muted-foreground">By item</p>
+                  {wasteReport.byItem.map((row) => (
+                    <div key={`${row.inventoryItemId ?? "none"}-${row.itemName}`} className="flex items-center justify-between text-sm text-white">
+                      <span>{row.itemName}</span>
+                      <span className="text-muted-foreground">{row.quantity} · {row.cost}$</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </ListState>
         </section>
 
         {/* === SECTION 3: TRANSACTION HISTORY === */}

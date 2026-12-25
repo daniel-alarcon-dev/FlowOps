@@ -23,7 +23,7 @@ export default function Layout({ children, title, showBack = true, className, ac
   };
 
   return (
-    <div className="h-screen bg-background text-foreground flex flex-col font-sans overflow-hidden">
+    <div className="h-dvh bg-background text-foreground flex flex-col font-sans overflow-hidden">
       {/* iOS-style Header */}
       <header 
         className={cn(

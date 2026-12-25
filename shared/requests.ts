@@ -150,6 +150,16 @@ export const createChatMessageSchema = z.object({
   ...establishmentOverride,
 }).strict();
 
+const optionalIsoDate = z.string().max(40).refine(
+  (value) => !Number.isNaN(Date.parse(value)),
+  "Date must be a valid timestamp",
+).optional();
+
+export const wasteReportQuerySchema = z.object({
+  from: optionalIsoDate,
+  to: optionalIsoDate,
+}).strict();
+
 const menuFields = { name, category: requiredText(80) };
 
 export const createMenuItemSchema = z.object({ ...menuFields, ...establishmentOverride }).strict();
