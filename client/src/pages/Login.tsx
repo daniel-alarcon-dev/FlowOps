@@ -127,10 +127,11 @@ export default function Login() {
           {!isRegistering ? (
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase text-muted-foreground ml-1">Username / Email</label>
+                <label htmlFor="login-username" className="text-xs font-bold uppercase text-muted-foreground ml-1">Username / Email</label>
                 <div className="relative">
                   <User className="absolute left-4 top-3.5 w-4 h-4 text-muted-foreground" />
                   <Input 
+                    id="login-username"
                     value={emailOrUser}
                     onChange={(e) => setEmailOrUser(e.target.value)}
                     placeholder="Enter username"
@@ -140,10 +141,11 @@ export default function Login() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase text-muted-foreground ml-1">Password</label>
+                <label htmlFor="login-password" className="text-xs font-bold uppercase text-muted-foreground ml-1">Password</label>
                 <div className="relative">
                   <Lock className="absolute left-4 top-3.5 w-4 h-4 text-muted-foreground" />
                   <Input 
+                    id="login-password"
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}

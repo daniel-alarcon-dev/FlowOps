@@ -57,6 +57,13 @@
       "when": 1797882390734,
       "tag": "0007_f3_waste",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798240646175,
+      "tag": "0008_f3_chat_sender",
+      "breakpoints": true
     }
   ]
 }

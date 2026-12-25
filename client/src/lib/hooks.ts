@@ -2,7 +2,9 @@ import type { z } from "zod";
 import type { saleRequestSchema } from "@shared/requests";
 import type { ChatMessage } from "@shared/schema";
 import type { UserRole } from "@shared/access";
-import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { WasteReport } from "@shared/inventory";
+import { useEffect } from "react";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { api, LIST_PAGE_SIZE } from './api';
 
 export interface SalesDailyTotal {
@@ -139,6 +141,7 @@ export function useWasteInventory() {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       queryClient.invalidateQueries({ queryKey: ['timeline'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-logs'] });
+      queryClient.invalidateQueries({ queryKey: ['waste-report'] });
     },
   });
 }
@@ -322,25 +325,76 @@ export function useTaskCompletions(id: string) {
   });
 }
 
+function appendChatMessage(
+  current: InfiniteData<ChatMessage[]> | undefined,
+  message: ChatMessage,
+): InfiniteData<ChatMessage[]> | undefined {
+  if (!current) return current;
+  if (current.pages.some((page) => page.some((row) => row.id === message.id))) {
+    return current;
+  }
+  const pages = current.pages.map((page) => [...page]);
+  if (pages.length === 0) {
+    return { ...current, pages: [[message]] };
+  }
+  pages[0] = [...pages[0], message];
+  return { ...current, pages };
+}
+
 export function useChat() {
-  return useQuery<ChatMessage[]>({
+  return useInfiniteQuery({
     queryKey: ['chat'],
-    queryFn: async () => {
-      const res = await fetch('/api/chat', { credentials: 'include' });
-      if (res.status === 401) window.dispatchEvent(new Event("flowops:unauthorized"));
-      if (!res.ok) throw new Error('Failed to fetch chat');
-      return res.json();
-    }
+    queryFn: ({ pageParam }) => api.chat.getPage(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.length === LIST_PAGE_SIZE ? lastPage[0]?.id : undefined,
   });
+}
+
+export function useChatMessages(): ChatMessage[] {
+  const chat = useChat();
+  return [...(chat.data?.pages ?? [])].reverse().flat();
+}
+
+export function useChatStream(enabled: boolean) {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const source = new EventSource('/api/chat/stream', { withCredentials: true });
+    source.addEventListener('message', (event) => {
+      try {
+        const message = JSON.parse(event.data) as ChatMessage;
+        queryClient.setQueryData<InfiniteData<ChatMessage[]>>(['chat'], (current) =>
+          appendChatMessage(current, message),
+        );
+      } catch {
+        // Ignore a malformed event and keep the stream open.
+      }
+    });
+    return () => {
+      source.close();
+    };
+  }, [enabled, queryClient]);
 }
 
 export function useSendMessage() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: api.chat.send,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['chat'] });
+    onSuccess: (message) => {
+      queryClient.setQueryData<InfiniteData<ChatMessage[]>>(['chat'], (current) =>
+        appendChatMessage(current, message),
+      );
     },
+  });
+}
+
+export function useWasteReport() {
+  return useQuery<WasteReport>({
+    queryKey: ['waste-report'],
+    queryFn: api.wasteReport.get,
   });
 }
 

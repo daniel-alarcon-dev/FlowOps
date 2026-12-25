@@ -151,11 +151,13 @@ export const chatMessages = pgTable("chat_messages", {
   text: text("text").notNull(),
   establishment: text("establishment").notNull(),
   sender: text("sender").notNull(),
+  senderId: varchar("sender_id").references(() => users.id, { onDelete: "set null" }),
   senderRole: text("sender_role").notNull(),
   timestamp: timestamptz("timestamp").defaultNow().notNull(),
   type: text("type").notNull().default('text'), // 'text' | 'action'
 }, (table) => ({
   establishmentTimestampIdx: index("chat_messages_establishment_timestamp_idx").on(table.establishment, table.timestamp),
+  senderIdx: index("chat_messages_sender_id_idx").on(table.senderId),
 }));
 
 export type InsertChatMessage = typeof chatMessages.$inferInsert;

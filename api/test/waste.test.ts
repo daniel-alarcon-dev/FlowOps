@@ -163,4 +163,42 @@ describe("waste and calculated stock status", () => {
     const saleLogs = await db.select().from(inventoryLogs).where(eq(inventoryLogs.inventoryItemId, stock.id));
     expect(saleLogs.some((log) => log.reason === "Sale" && log.change === -2)).toBe(true);
   });
+
+  it("aggregates waste by reason and item, and hides another establishment", async () => {
+    const manager = await login("waste-a");
+    const created = await manager.post("/api/inventory").send({
+      name: "Milk",
+      emoji: "🥛",
+      quantity: 10,
+      unit: "L",
+      costPerUnit: 2,
+      minStock: 1,
+    }).expect(201);
+
+    await manager.post(`/api/inventory/${created.body.id}/waste`).send({
+      quantity: 3,
+      reason: "Spoiled",
+    }).expect(201);
+    await manager.post(`/api/inventory/${created.body.id}/waste`).send({
+      quantity: 1,
+      reason: "Spillage",
+    }).expect(201);
+
+    const report = await manager.get("/api/waste-report").expect(200);
+    expect(report.body.totalQuantity).toBeGreaterThanOrEqual(4);
+    expect(report.body.totalCost).toBeGreaterThanOrEqual(8);
+    expect(report.body.byReason).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: "Spoiled", quantity: 3, cost: 6 }),
+      expect.objectContaining({ reason: "Spillage", quantity: 1, cost: 2 }),
+    ]));
+    expect(report.body.byItem).toEqual(expect.arrayContaining([
+      expect.objectContaining({ itemName: "Milk", quantity: 4, cost: 8 }),
+    ]));
+
+    const otherSite = await login("waste-b");
+    const hidden = await otherSite.get("/api/waste-report").expect(200);
+    expect(hidden.body.byItem.some((row: { itemName: string }) => row.itemName === "Milk")).toBe(false);
+
+    await manager.get("/api/waste-report?from=not-a-date").expect(400);
+  });
 });

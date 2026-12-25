@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { UserRole } from "@shared/access";
-import type { DailyCheck, Ingredient, Inventory, InventoryLog, MenuItem, TimelineEvent } from "@shared/schema";
+import type { ChatMessage, DailyCheck, Ingredient, Inventory, InventoryLog, MenuItem, TimelineEvent } from "@shared/schema";
+import type { WasteReport } from "@shared/inventory";
 import type {
   adminCreateUserSchema,
   checklistPatchSchema,
@@ -181,12 +182,17 @@ export const api = {
   },
 
   chat: {
-    getAll: () => fetchAPI('/chat'),
-    send: (data: z.input<typeof createChatMessageSchema>) =>
+    getPage: (before?: string): Promise<ChatMessage[]> =>
+      fetchAPI(`/chat?${listQuery(before)}`),
+    send: (data: z.input<typeof createChatMessageSchema>): Promise<ChatMessage> =>
       fetchAPI('/chat', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+  },
+
+  wasteReport: {
+    get: (): Promise<WasteReport> => fetchAPI('/waste-report'),
   },
 
   timeline: {

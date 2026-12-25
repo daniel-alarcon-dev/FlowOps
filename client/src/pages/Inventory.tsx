@@ -276,7 +276,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
       action={canEdit && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <motion.button whileTap={{ scale: 0.9 }} className="w-9 h-9 rounded-full flex items-center justify-center shadow-lg text-black" style={{ backgroundColor: categoryColor }}>
+            <motion.button type="button" aria-label="Add inventory item" whileTap={{ scale: 0.9 }} className="w-9 h-9 rounded-full flex items-center justify-center shadow-lg text-black" style={{ backgroundColor: categoryColor }}>
               <Plus className="w-5 h-5" strokeWidth={3} />
             </motion.button>
           </DropdownMenuTrigger>
@@ -440,9 +440,10 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Name</label>
+              <label htmlFor="inventory-name" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Name</label>
               <Input 
-                value={newItemName} 
+                id="inventory-name"
+                value={newItemName}
                 onChange={(e) => setNewItemName(e.target.value)} 
                 onBlur={handleNameBlur} 
                 placeholder="e.g. Pepsi Can" 
@@ -470,8 +471,8 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
 
             <div className="grid grid-cols-2 gap-3 mt-4">
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Qty</label>
-                <Input type="number" value={newItemQty} onChange={(e) => setNewItemQty(e.target.value)} placeholder="0" className="bg-black/20 border-white/10"/>
+                <label htmlFor="inventory-qty" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Qty</label>
+                <Input id="inventory-qty" type="number" value={newItemQty} onChange={(e) => setNewItemQty(e.target.value)} placeholder="0" className="bg-black/20 border-white/10"/>
               </div>
               
               <div>
