@@ -232,7 +232,7 @@ export default function Menu() {
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: idx * 0.05 }}
-                className="bg-card hover:bg-white/5 rounded-[20px] p-4 border border-white/[0.04] flex flex-col items-center gap-3 relative group"
+                className="bg-card hover:bg-white/5 rounded-[20px] p-4 border border-white/4 flex flex-col items-center gap-3 relative group"
               >
                 {canManageMenu && (
                     <div className="absolute top-2 right-2 flex gap-1 z-10">
@@ -260,7 +260,7 @@ export default function Menu() {
 
       <div className="space-y-4">
         {displayedItems.map((dish, idx) => (
-          <motion.div key={dish.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.05 }} className="bg-card rounded-[24px] border border-white/[0.04] overflow-hidden group">
+          <motion.div key={dish.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.05 }} className="bg-card rounded-3xl border border-white/4 overflow-hidden group">
             <div className="p-5 flex items-center justify-between hover:bg-white/5 transition-colors relative">
                {canManageMenu && (
                   <div className="absolute top-5 right-12 flex items-center gap-1 z-10">
@@ -279,10 +279,10 @@ export default function Menu() {
 
             <AnimatePresence>
               {expandedItems.includes(dish.id) && (
-                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-black/20 border-t border-white/[0.04]">
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-black/20 border-t border-white/4">
                   <div className="p-4 space-y-3">
                     {dish.ingredients.map((ing) => (
-                      <div key={ing.id} className="flex items-center justify-between p-3 rounded-xl border border-white/5 bg-white/[0.02]">
+                      <div key={ing.id} className="flex items-center justify-between p-3 rounded-xl border border-white/5 bg-white/2">
                          <div className="flex-1"><span className="font-semibold text-white">{ing.name}</span>{ing.notes && <p className="text-xs text-muted-foreground italic mt-0.5">"{ing.notes}"</p>}</div>
                          <div className="flex items-center gap-3">
                            <div className="text-right"><span className="text-lg font-bold text-flow-green">{ing.quantity}</span><span className="text-xs text-muted-foreground uppercase ml-1 font-medium">{ing.unit}</span></div>

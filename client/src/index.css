@@ -101,11 +101,11 @@
 
 @layer utilities {
   .glass-header {
-    @apply bg-background/80 backdrop-blur-xl border-b border-white/[0.06];
+    @apply bg-background/80 backdrop-blur-xl border-b border-white/6;
   }
   
   .ios-card {
-    @apply bg-card border border-white/[0.04] shadow-lg active:scale-[0.98] transition-transform duration-200;
+    @apply bg-card border border-white/4 shadow-lg active:scale-[0.98] transition-transform duration-200;
   }
 
   .safe-area-top {

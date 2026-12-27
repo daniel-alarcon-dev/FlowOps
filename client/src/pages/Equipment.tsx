@@ -176,7 +176,7 @@ export default function Equipment() {
               const alertCount = getFolderAlerts(folderName);
               const itemCount = equipmentList.filter((i:any) => (i.location || "General") === folderName).length;
               return (
-                <motion.div key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} className="aspect-square bg-card hover:bg-white/5 rounded-[24px] p-4 border border-white/[0.04] flex flex-col items-center justify-center gap-3 relative group shadow-lg">
+                <motion.div key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} className="aspect-square bg-card hover:bg-white/5 rounded-3xl p-4 border border-white/4 flex flex-col items-center justify-center gap-3 relative group shadow-lg">
                     {canEdit && (
                         <div className="absolute top-2 right-2 flex gap-1 z-10">
                              <button type="button" aria-label={`Rename area ${folderName}`} onClick={() => { setEditingFolder(folderName); setFolderNewName(folderName); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
@@ -191,7 +191,7 @@ export default function Equipment() {
                 </motion.div>
               );
             })}
-            {canEdit && <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={() => { setName(""); setCategory(""); setNotes(""); setEditingItem(null); setIsCreatingFolder(true); }} className="aspect-square bg-white/5 hover:bg-white/10 border-2 border-dashed border-white/10 rounded-[24px] flex flex-col items-center justify-center gap-3 text-muted-foreground hover:text-white transition-colors"><div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center"><FolderPlus className="w-6 h-6" /></div><span className="text-xs font-bold uppercase tracking-wider">New Area</span></motion.button>}
+            {canEdit && <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={() => { setName(""); setCategory(""); setNotes(""); setEditingItem(null); setIsCreatingFolder(true); }} className="aspect-square bg-white/5 hover:bg-white/10 border-2 border-dashed border-white/10 rounded-3xl flex flex-col items-center justify-center gap-3 text-muted-foreground hover:text-white transition-colors"><div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center"><FolderPlus className="w-6 h-6" /></div><span className="text-xs font-bold uppercase tracking-wider">New Area</span></motion.button>}
           </div>
       )}
 

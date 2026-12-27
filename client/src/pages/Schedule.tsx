@@ -366,7 +366,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                 <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Type</label>
                 <Select value={newTaskCategory} onValueChange={setNewTaskCategory}>
                     <SelectTrigger className="bg-black/20 border-white/10"><SelectValue /></SelectTrigger>
-                    <SelectContent className="bg-[#1C1C1E] border-white/10 text-white z-[100]">
+                    <SelectContent className="bg-[#1C1C1E] border-white/10 text-white z-100">
                         <SelectItem value="General">Regular Task 📋</SelectItem>
                         <SelectItem value="Event">Event / Note 🎉</SelectItem>
                         <SelectItem value="Maintenance">Maintenance 🔧</SelectItem>
@@ -386,7 +386,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                         <SelectTrigger className="bg-black/20 border-white/10">
                             <SelectValue placeholder="Select..." />
                         </SelectTrigger>
-                        <SelectContent className="bg-[#1C1C1E] border-white/10 text-white z-[100]">
+                        <SelectContent className="bg-[#1C1C1E] border-white/10 text-white z-100">
                             <SelectItem value="Team">Team (Everyone)</SelectItem>
                             {activeEmployees.map((emp: any) => (
                                 <SelectItem key={emp.id} value={emp.name}>{emp.name}</SelectItem>

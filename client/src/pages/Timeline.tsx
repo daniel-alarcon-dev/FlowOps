@@ -29,7 +29,7 @@ export default function Timeline() {
         errorLabel="Timeline could not be loaded."
         onRetry={() => { void refetch(); }}
       >
-      <div className="relative space-y-8 pl-2 before:absolute before:left-[19px] before:top-2 before:bottom-4 before:w-[2px] before:bg-white/[0.06]">
+      <div className="relative space-y-8 pl-2 before:absolute before:left-[19px] before:top-2 before:bottom-4 before:w-0.5 before:bg-white/6">
         {timeline.map((event: TimelineEvent, i: number) => {
           // CORREGIDO: event.timestamp ya es un Date, no usamos parseISO
           const date = event.timestamp; 
@@ -45,7 +45,7 @@ export default function Timeline() {
             >
               {/* Connector Node */}
               <div className={cn(
-                "absolute left-[10px] top-0 w-5 h-5 rounded-full border-[3px] border-background z-10 flex items-center justify-center",
+                "absolute left-2.5 top-0 w-5 h-5 rounded-full border-[3px] border-background z-10 flex items-center justify-center",
                 event.type === 'alert' ? "bg-flow-red shadow-[0_0_10px_rgba(255,69,58,0.5)]" :
                 event.type === 'warning' ? "bg-flow-yellow shadow-[0_0_10px_rgba(247,209,84,0.5)]" :
                 event.type === 'success' ? "bg-flow-green shadow-[0_0_10px_rgba(50,215,75,0.5)]" :
@@ -64,7 +64,7 @@ export default function Timeline() {
                    )}
                 </div>
                 
-                <div className="bg-card p-4 rounded-2xl border border-white/[0.06] shadow-sm">
+                <div className="bg-card p-4 rounded-2xl border border-white/6 shadow-sm">
                   <p className="text-[15px] leading-normal text-white/90 font-medium">
                     {event.text}
                   </p>
