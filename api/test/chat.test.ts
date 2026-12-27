@@ -142,6 +142,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  server.closeAllConnections?.();
   await new Promise<void>((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
@@ -193,22 +194,26 @@ describe("chat history, sender, and SSE", () => {
     const siteB = await login("chat-b");
 
     const peerStream = await openSse(peerA);
-    const otherStream = await openSse(siteB);
+    try {
+      const otherStream = await openSse(siteB);
+      try {
+        await fetch(`${baseUrl}/api/chat`, {
+          method: "POST",
+          headers: { cookie: siteA, "Content-Type": "application/json" },
+          body: JSON.stringify({ text: "Same site live" }),
+        });
 
-    await fetch(`${baseUrl}/api/chat`, {
-      method: "POST",
-      headers: { cookie: siteA, "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "Same site live" }),
-    });
+        const peerMessages = await peerStream.waitFor(1);
+        expect(peerMessages.some((row) => row.text === "Same site live")).toBe(true);
 
-    const peerMessages = await peerStream.waitFor(1);
-    expect(peerMessages.some((row) => row.text === "Same site live")).toBe(true);
-
-    await otherStream.waitFor(1, 700);
-    expect(otherStream.messages).toEqual([]);
-
-    peerStream.close();
-    otherStream.close();
+        await otherStream.waitFor(1, 700);
+        expect(otherStream.messages).toEqual([]);
+      } finally {
+        otherStream.close();
+      }
+    } finally {
+      peerStream.close();
+    }
   });
 
   it("replays messages missed after Last-Event-ID", async () => {
@@ -227,9 +232,12 @@ describe("chat history, sender, and SSE", () => {
     });
 
     const stream = await openSse(manager, firstMessage.id);
-    const replayed = await stream.waitFor(1);
-    expect(replayed.some((row) => row.text === "During the cut")).toBe(true);
-    expect(replayed.some((row) => row.text === "Before the cut")).toBe(false);
-    stream.close();
+    try {
+      const replayed = await stream.waitFor(1);
+      expect(replayed.some((row) => row.text === "During the cut")).toBe(true);
+      expect(replayed.some((row) => row.text === "Before the cut")).toBe(false);
+    } finally {
+      stream.close();
+    }
   });
 });
