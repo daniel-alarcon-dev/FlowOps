@@ -9,7 +9,6 @@ import {
   Box, 
   Refrigerator,
   CalendarClock,
-  LogOut,
   Users,
   AlertTriangle,
   CheckCircle2,
@@ -21,7 +20,7 @@ import ProfileAvatar from "@/components/ProfileAvatar"; // ✅ Importamos tu nue
 
 export default function Home() {
   const [, setLocation] = useLocation();
-  const { logout, currentUser } = useStore();
+  const { currentUser } = useStore();
 
   const { data: inventory = [] } = useInventory();
   const { data: tasks = [] } = useTasks();
@@ -161,8 +160,9 @@ export default function Home() {
                    </h1>
                </div>
                
-               {/* ✅ AQUÍ ESTÁ TU FOTO DE PERFIL QUE LLEVA A AJUSTES */}
-               <div 
+               <button
+                  type="button"
+                  aria-label="Open settings"
                   onClick={() => setLocation('/settings')}
                   className="cursor-pointer transition-transform active:scale-95"
                >
@@ -171,7 +171,7 @@ export default function Home() {
                     className="w-12 h-12 border-2 border-white/10 shadow-lg" 
                     iconClassName="w-6 h-6"
                   />
-               </div>
+               </button>
            </div>
         </div>
 
@@ -207,7 +207,8 @@ export default function Home() {
         {/* GRID */}
         <div className="grid grid-cols-2 gap-4">
           {menuItems.map((item) => (
-            <motion.div
+            <motion.button
+              type="button"
               key={item.title}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.96 }}
@@ -238,7 +239,7 @@ export default function Home() {
 
               <span className="font-bold text-base text-white relative z-10 leading-tight">{item.title}</span>
               <span className="text-[10px] text-muted-foreground absolute bottom-4 opacity-50 font-medium">Tap to view</span>
-            </motion.div>
+            </motion.button>
           ))}
         </div>
 

@@ -154,6 +154,7 @@ export default function Chat() {
               <div className="flex gap-2 px-1 w-max">
                 {QUICK_REPLIES.map((reply) => (
                   <button
+                    type="button"
                     key={reply}
                     onClick={() => handleQuickReply(reply)}
                     className="whitespace-nowrap bg-white/5 hover:bg-white/10 border border-white/10 rounded-full px-4 py-2 text-xs font-medium text-white transition-colors active:scale-95"
@@ -170,11 +171,14 @@ export default function Chat() {
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value)}
               onKeyDown={handleKeyPress}
+              aria-label="Chat message"
               placeholder={`Message as ${currentUser?.name.split(' ')[0]}...`}
               className="bg-transparent border-none focus-visible:ring-0 text-white h-10 px-2 flex-1 placeholder:text-muted-foreground"
             />
 
             <Button
+              type="button"
+              aria-label="Send message"
               onClick={handleSend}
               size="icon"
               className={`rounded-full h-10 w-10 shrink-0 transition-all ${

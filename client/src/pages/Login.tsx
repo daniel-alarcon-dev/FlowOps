@@ -110,12 +110,14 @@ export default function Login() {
           <div className="flex justify-center mb-6">
              <div className="bg-white/5 p-1 rounded-xl flex">
                <button 
+                 type="button"
                  onClick={() => setIsRegistering(false)}
                  className={cn("px-4 py-2 rounded-lg text-sm font-bold transition-all", !isRegistering ? "bg-flow-green text-black shadow-lg" : "text-muted-foreground")}
                >
                  Login
                </button>
                <button 
+                 type="button"
                  onClick={() => setIsRegistering(true)}
                  className={cn("px-4 py-2 rounded-lg text-sm font-bold transition-all", isRegistering ? "bg-white text-black shadow-lg" : "text-muted-foreground")}
                >
@@ -184,16 +186,28 @@ export default function Login() {
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3">
-                    <Input value={regName} onChange={e => setRegName(e.target.value)} placeholder="Full Name" className="bg-black/20 border-white/10" />
-                    <Input value={regPhone} onChange={e => setRegPhone(e.target.value)} placeholder="Phone (Opt)" className="bg-black/20 border-white/10" />
+                    <div>
+                      <label htmlFor="register-name" className="sr-only">Full name</label>
+                      <Input id="register-name" value={regName} onChange={e => setRegName(e.target.value)} placeholder="Full Name" className="bg-black/20 border-white/10" />
+                    </div>
+                    <div>
+                      <label htmlFor="register-phone" className="sr-only">Phone (optional)</label>
+                      <Input id="register-phone" value={regPhone} onChange={e => setRegPhone(e.target.value)} placeholder="Phone (Opt)" className="bg-black/20 border-white/10" />
+                    </div>
                   </div>
-                  <Input value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="Email Address" type="email" className="bg-black/20 border-white/10" />
-                  <Input value={regUser} onChange={e => setRegUser(e.target.value)} placeholder="Choose Username" className="bg-black/20 border-white/10" />
+                  <div>
+                    <label htmlFor="register-email" className="sr-only">Email address</label>
+                    <Input id="register-email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="Email Address" type="email" className="bg-black/20 border-white/10" />
+                  </div>
+                  <div>
+                    <label htmlFor="register-username" className="sr-only">Username</label>
+                    <Input id="register-username" value={regUser} onChange={e => setRegUser(e.target.value)} placeholder="Choose Username" className="bg-black/20 border-white/10" />
+                  </div>
                   
                   <div className="space-y-1">
-                     <label className="text-[10px] font-bold uppercase text-muted-foreground ml-1">Establishment</label>
+                     <label htmlFor="register-establishment" className="text-[10px] font-bold uppercase text-muted-foreground ml-1">Establishment</label>
                      <Select value={regEstablishment} onValueChange={(v: Establishment) => setRegEstablishment(v)}>
-                        <SelectTrigger className="bg-black/20 border-white/10 h-10">
+                        <SelectTrigger id="register-establishment" className="bg-black/20 border-white/10 h-10">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
@@ -203,8 +217,14 @@ export default function Login() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <Input value={regPass} onChange={e => setRegPass(e.target.value)} placeholder="Password" type="password" className="bg-black/20 border-white/10" />
-                    <Input value={regConfirmPass} onChange={e => setRegConfirmPass(e.target.value)} placeholder="Confirm" type="password" className="bg-black/20 border-white/10" />
+                    <div>
+                      <label htmlFor="register-password" className="sr-only">Password</label>
+                      <Input id="register-password" value={regPass} onChange={e => setRegPass(e.target.value)} placeholder="Password" type="password" className="bg-black/20 border-white/10" />
+                    </div>
+                    <div>
+                      <label htmlFor="register-confirm" className="sr-only">Confirm password</label>
+                      <Input id="register-confirm" value={regConfirmPass} onChange={e => setRegConfirmPass(e.target.value)} placeholder="Confirm" type="password" className="bg-black/20 border-white/10" />
+                    </div>
                   </div>
 
                   {error && (

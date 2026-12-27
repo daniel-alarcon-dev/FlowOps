@@ -98,8 +98,11 @@ setTimeout(() => window.location.reload(), 1000);
             />
             
             {/* Área del Avatar Clicable */}
-            <div 
+            <button
+                type="button"
+                aria-label="Change profile photo"
                 onClick={triggerFileInput}
+                disabled={isUploading}
                 className={`w-28 h-28 relative mb-4 group cursor-pointer rounded-full ${isUploading ? 'opacity-50' : ''}`}
             >
                 {/* Usamos el nuevo componente */}
@@ -116,7 +119,7 @@ setTimeout(() => window.location.reload(), 1000);
 
                 {/* Indicador de estado */}
                 <div className={`absolute bottom-1 right-1 w-6 h-6 rounded-full border-4 border-[#1C1C1E] z-10 ${currentUser.status === 'active' ? 'bg-green-500' : 'bg-gray-500'}`} />
-            </div>
+            </button>
             
             <h2 className="text-2xl font-bold text-white mb-1">{currentUser.name}</h2>
             <p className="text-muted-foreground text-sm">@{currentUser.username}</p>

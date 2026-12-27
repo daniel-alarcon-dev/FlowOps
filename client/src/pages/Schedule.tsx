@@ -178,7 +178,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
       
       {/* CABECERA DE SEMANA */}
       <div className="flex items-center justify-between mb-6 px-1 bg-white/5 p-3 rounded-2xl border border-white/5">
-        <Button variant="ghost" size="icon" onClick={() => setCurrentDate(subWeeks(currentDate, 1))} className="text-muted-foreground hover:text-white">
+        <Button type="button" aria-label="Previous week" variant="ghost" size="icon" onClick={() => setCurrentDate(subWeeks(currentDate, 1))} className="text-muted-foreground hover:text-white">
             <ChevronLeft className="w-6 h-6" />
         </Button>
         
@@ -189,7 +189,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
             </h2>
         </div>
 
-        <Button variant="ghost" size="icon" onClick={() => setCurrentDate(addWeeks(currentDate, 1))} className="text-muted-foreground hover:text-white">
+        <Button type="button" aria-label="Next week" variant="ghost" size="icon" onClick={() => setCurrentDate(addWeeks(currentDate, 1))} className="text-muted-foreground hover:text-white">
             <ChevronRight className="w-6 h-6" />
         </Button>
       </div>
@@ -215,17 +215,21 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
           return (
             <motion.div
               key={day.toString()}
-              onClick={() => { setViewingDay(day); setSearchQuery(""); }}
               whileTap={{ scale: 0.98 }}
               className={cn(
-                "p-4 rounded-2xl border flex items-center justify-between transition-all cursor-pointer relative overflow-hidden",
+                "p-4 rounded-2xl border flex items-center justify-between transition-all relative overflow-hidden",
                 isDayToday ? "bg-white/10 border-flow-green/30" : "bg-card border-white/5 hover:bg-white/5"
               )}
             >
               {/* Barra lateral de color para eventos */}
               {events.length > 0 && <div className="absolute left-0 top-0 bottom-0 w-1 bg-pink-500" />}
 
-              <div className="flex items-center gap-4">
+              <button
+                type="button"
+                aria-label={`Open ${format(day, "EEEE, MMM d")}`}
+                onClick={() => { setViewingDay(day); setSearchQuery(""); }}
+                className="flex items-center gap-4 flex-1 text-left"
+              >
                   {/* Fecha */}
                   <div className={cn("flex flex-col items-center justify-center w-12 h-12 rounded-xl border", isDayToday ? "bg-flow-green text-black border-flow-green" : "bg-black/20 border-white/10 text-muted-foreground")}>
                       <span className="text-[10px] font-bold uppercase">{format(day, 'EEE')}</span>
@@ -249,7 +253,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                           <p className="text-xs text-muted-foreground/50 italic">No tasks scheduled</p>
                       )}
                   </div>
-              </div>
+              </button>
 
               {/* Indicador o Acción */}
               <div className="flex items-center gap-3">
@@ -258,9 +262,11 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                   )}
                   {canEdit && (
                       <Button 
+                        type="button"
+                        aria-label={`Add task on ${format(day, "EEEE, MMM d")}`}
                         size="icon" 
                         variant="ghost"
-                        onClick={(e) => { e.stopPropagation(); setIsAddingTask({date: day, category: 'General'}); }} 
+                        onClick={() => { setIsAddingTask({date: day, category: 'General'}); }} 
                         className="h-8 w-8 rounded-full bg-white/5 hover:bg-white/20 text-muted-foreground hover:text-white"
                       >
                           <Plus className="w-4 h-4" />
@@ -325,6 +331,8 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
 
                                 {!isEvent && (
                                     <Button 
+                                        type="button"
+                                        aria-label={t.completed ? `${t.text} completed` : `Complete ${t.text} with a photo`}
                                         size="icon" 
                                         variant="ghost" 
                                         onClick={() => {
@@ -337,7 +345,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                                 )}
 
                                 {canEdit && (
-                                    <Button size="icon" variant="ghost" onClick={(e) => handleDeleteTask(t.id, e)} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-full">
+                                    <Button type="button" aria-label={`Delete ${t.text}`} size="icon" variant="ghost" onClick={(e) => handleDeleteTask(t.id, e)} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-full">
                                         <Trash2 className="w-4 h-4" />
                                     </Button>
                                 )}

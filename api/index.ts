@@ -1,7 +1,6 @@
 import "dotenv/config";
 import * as Sentry from "@sentry/node";
 import { createApp } from "./app";
-import { bootstrapSystemAdmin } from "./bootstrap";
 
 // Express errors and traces are captured by the default expressIntegration.
 // That integration needs the diagnostics-channel hook installed before Express
@@ -29,8 +28,6 @@ if (sentryDsn) {
 
 async function main(): Promise<void> {
   const app = await createApp();
-
-  await bootstrapSystemAdmin();
 
   // Render sets PORT. Locally it comes from .env, otherwise 5000.
   // The Vite dev server listens on 5173 and proxies to this same port.

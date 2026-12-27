@@ -71,6 +71,8 @@ function TaskColumn({
           </div>
           {canManageTemplates && (
               <button
+                  type="button"
+                  aria-label={`Add ${title} task`}
                   onClick={onAdd}
                   className="w-6 h-6 rounded-lg bg-white/5 hover:bg-white/20 flex items-center justify-center text-muted-foreground hover:text-white transition-colors"
               >
@@ -89,16 +91,18 @@ function TaskColumn({
              <motion.div
                key={tpl.id}
                layout
-               onClick={() => onOpen(tpl)}
                className={cn(
-                 "group p-3 rounded-xl border flex items-center gap-3 cursor-pointer transition-all duration-200 active:scale-[0.98]",
+                 "group p-3 rounded-xl border flex items-center gap-3 transition-all duration-200",
                  isCompleted
                     ? "bg-flow-green/10 border-flow-green/20 shadow-[0_0_15px_rgba(74,222,128,0.05)]"
                     : "bg-[#1C1C1E] border-white/5 hover:border-white/10 hover:bg-white/5"
                )}
              >
-               <div
-                  onClick={(e) => { e.stopPropagation(); onToggle(tpl); }}
+               <button
+                  type="button"
+                  aria-label={isCompleted ? `Mark ${tpl.text} as not done` : `Mark ${tpl.text} as done`}
+                  aria-pressed={isCompleted}
+                  onClick={() => onToggle(tpl)}
                   className={cn(
                       "w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors duration-300 z-10",
                       isCompleted
@@ -107,8 +111,9 @@ function TaskColumn({
                   )}
                >
                   <Check className="w-4 h-4 stroke-[4]" />
-               </div>
+               </button>
 
+               <button type="button" onClick={() => onOpen(tpl)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
                <div className="flex-1 min-w-0">
                   <span className={cn(
                       "text-sm font-medium leading-tight transition-colors block truncate",
@@ -119,6 +124,7 @@ function TaskColumn({
                </div>
 
                <Info className="w-3 h-3 text-white/10 group-hover:text-white/30 shrink-0" />
+               </button>
              </motion.div>
            );
          })}
@@ -224,11 +230,11 @@ export default function WeeklyTasks() {
 
       <div className="mb-6 flex flex-col gap-4">
         <div className="flex items-center justify-between bg-card p-2 rounded-2xl border border-white/5">
-            <Button variant="ghost" size="icon" onClick={handlePrevDay} className="text-muted-foreground hover:text-white hover:bg-white/5 rounded-xl h-12 w-12">
+            <Button type="button" aria-label="Previous day" variant="ghost" size="icon" onClick={handlePrevDay} className="text-muted-foreground hover:text-white hover:bg-white/5 rounded-xl h-12 w-12">
                 <ChevronLeft className="w-6 h-6" />
             </Button>
 
-            <div className="text-center flex flex-col items-center cursor-pointer" onClick={handleToday}>
+            <button type="button" aria-label="Go to today" className="text-center flex flex-col items-center cursor-pointer" onClick={handleToday}>
                 <div className="flex items-center gap-2 text-flow-green text-xs font-bold uppercase tracking-widest mb-0.5">
                     <CalendarIcon className="w-3 h-3" />
                     {isToday(selectedDate) ? "Today" : format(selectedDate, "MMM yyyy")}
@@ -236,9 +242,9 @@ export default function WeeklyTasks() {
                 <div className="text-2xl font-black text-white tracking-tight">
                     {format(selectedDate, 'EEEE, do')}
                 </div>
-            </div>
+            </button>
 
-            <Button variant="ghost" size="icon" onClick={handleNextDay} className="text-muted-foreground hover:text-white hover:bg-white/5 rounded-xl h-12 w-12">
+            <Button type="button" aria-label="Next day" variant="ghost" size="icon" onClick={handleNextDay} className="text-muted-foreground hover:text-white hover:bg-white/5 rounded-xl h-12 w-12">
                 <ChevronRight className="w-6 h-6" />
             </Button>
         </div>
@@ -291,10 +297,10 @@ export default function WeeklyTasks() {
 
                 {canManageTemplates && !isEditingMode && (
                     <div className="flex items-center gap-1">
-                        <Button size="icon" variant="ghost" onClick={() => setIsEditingMode(true)} className="h-8 w-8 text-muted-foreground hover:text-white hover:bg-white/10 rounded-full">
+                        <Button type="button" aria-label="Edit task" size="icon" variant="ghost" onClick={() => setIsEditingMode(true)} className="h-8 w-8 text-muted-foreground hover:text-white hover:bg-white/10 rounded-full">
                             <Edit2 className="w-4 h-4" />
                         </Button>
-                        <Button size="icon" variant="ghost" onClick={handleDeleteTemplate} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-full">
+                        <Button type="button" aria-label="Delete task" size="icon" variant="ghost" onClick={handleDeleteTemplate} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-full">
                             <Trash2 className="w-4 h-4" />
                         </Button>
                     </div>

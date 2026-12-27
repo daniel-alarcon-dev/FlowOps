@@ -146,19 +146,19 @@ export default function Equipment() {
   return (
     <Layout title={currentFolder ? currentFolder : "Equipment"} showBack={!currentFolder} 
       action={(currentFolder && canEdit) && (
-          <motion.button whileTap={{ scale: 0.9 }} onClick={handleOpenAdd} className="w-9 h-9 rounded-full bg-flow-yellow text-black flex items-center justify-center shadow-lg shadow-yellow-500/20">
+          <motion.button type="button" aria-label="Add equipment" whileTap={{ scale: 0.9 }} onClick={handleOpenAdd} className="w-9 h-9 rounded-full bg-flow-yellow text-black flex items-center justify-center shadow-lg shadow-yellow-500/20">
             <Plus className="w-5 h-5" strokeWidth={3} />
           </motion.button>
       )}
     >
       <div className="mb-6 space-y-4">
         {currentFolder && (
-             <button onClick={() => { setCurrentFolder(null); setSearchQuery(""); }} className="flex items-center text-muted-foreground hover:text-white text-sm font-medium transition-colors"><ChevronLeft className="w-4 h-4 mr-1" /> Back to Areas</button>
+             <button type="button" onClick={() => { setCurrentFolder(null); setSearchQuery(""); }} className="flex items-center text-muted-foreground hover:text-white text-sm font-medium transition-colors"><ChevronLeft className="w-4 h-4 mr-1" /> Back to Areas</button>
         )}
         <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search equipment..." className="pl-9 pr-9 bg-black/20 border-white/10 h-10 rounded-xl focus-visible:ring-flow-yellow"/>
-            {searchQuery && <button onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white"><X className="w-4 h-4" /></button>}
+            <Input aria-label="Search equipment" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search equipment..." className="pl-9 pr-9 bg-black/20 border-white/10 h-10 rounded-xl focus-visible:ring-flow-yellow"/>
+            {searchQuery && <button type="button" aria-label="Clear search" onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white"><X className="w-4 h-4" /></button>}
         </div>
       </div>
 
@@ -176,20 +176,22 @@ export default function Equipment() {
               const alertCount = getFolderAlerts(folderName);
               const itemCount = equipmentList.filter((i:any) => (i.location || "General") === folderName).length;
               return (
-                <motion.div key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} onClick={() => setCurrentFolder(folderName)} className="aspect-square bg-card hover:bg-white/5 cursor-pointer rounded-[24px] p-4 border border-white/[0.04] flex flex-col items-center justify-center gap-3 relative group shadow-lg">
+                <motion.div key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} className="aspect-square bg-card hover:bg-white/5 rounded-[24px] p-4 border border-white/[0.04] flex flex-col items-center justify-center gap-3 relative group shadow-lg">
                     {canEdit && (
                         <div className="absolute top-2 right-2 flex gap-1 z-10">
-                             <button onClick={(e) => { e.stopPropagation(); setEditingFolder(folderName); setFolderNewName(folderName); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
-                             <button onClick={(e) => { e.stopPropagation(); setDeletingFolder(folderName); }} className="p-1.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-3 h-3"/></button>
+                             <button type="button" aria-label={`Rename area ${folderName}`} onClick={() => { setEditingFolder(folderName); setFolderNewName(folderName); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
+                             <button type="button" aria-label={`Delete area ${folderName}`} onClick={() => setDeletingFolder(folderName)} className="p-1.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-3 h-3"/></button>
                         </div>
                     )}
                     {alertCount > 0 && <div className="absolute top-3 right-3 bg-flow-red text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 shadow-lg animate-pulse z-10"><Wrench className="w-3 h-3" /> {alertCount}</div>}
+                    <button type="button" onClick={() => setCurrentFolder(folderName)} className="flex flex-col items-center justify-center gap-3 w-full h-full">
                     <div className="w-14 h-14 rounded-full bg-yellow-500/10 text-yellow-400 flex items-center justify-center mb-1"><Folder className="w-7 h-7" /></div>
                     <div className="text-center"><span className="font-bold text-white text-sm block leading-tight mb-1">{folderName}</span><span className="text-[10px] text-muted-foreground font-medium bg-white/5 px-2 py-1 rounded-full">{itemCount} Items</span></div>
+                    </button>
                 </motion.div>
               );
             })}
-            {canEdit && <motion.button whileTap={{ scale: 0.95 }} onClick={() => { setName(""); setCategory(""); setNotes(""); setEditingItem(null); setIsCreatingFolder(true); }} className="aspect-square bg-white/5 hover:bg-white/10 border-2 border-dashed border-white/10 rounded-[24px] flex flex-col items-center justify-center gap-3 text-muted-foreground hover:text-white transition-colors"><div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center"><FolderPlus className="w-6 h-6" /></div><span className="text-xs font-bold uppercase tracking-wider">New Area</span></motion.button>}
+            {canEdit && <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={() => { setName(""); setCategory(""); setNotes(""); setEditingItem(null); setIsCreatingFolder(true); }} className="aspect-square bg-white/5 hover:bg-white/10 border-2 border-dashed border-white/10 rounded-[24px] flex flex-col items-center justify-center gap-3 text-muted-foreground hover:text-white transition-colors"><div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center"><FolderPlus className="w-6 h-6" /></div><span className="text-xs font-bold uppercase tracking-wider">New Area</span></motion.button>}
           </div>
       )}
 
@@ -226,8 +228,8 @@ export default function Equipment() {
 
                         {canEdit && (
                             <div className="flex gap-2">
-                                <button onClick={() => handleOpenEdit(item)} className="p-2 bg-white/5 hover:bg-white/20 rounded-lg text-muted-foreground hover:text-white transition-colors"><Edit2 className="w-4 h-4" /></button>
-                                <button onClick={() => handleDelete(item.id)} className="p-2 bg-white/5 hover:bg-red-500/20 rounded-lg text-muted-foreground hover:text-red-500 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                                <button type="button" aria-label={`Edit ${item.name}`} onClick={() => handleOpenEdit(item)} className="p-2 bg-white/5 hover:bg-white/20 rounded-lg text-muted-foreground hover:text-white transition-colors"><Edit2 className="w-4 h-4" /></button>
+                                <button type="button" aria-label={`Delete ${item.name}`} onClick={() => handleDelete(item.id)} className="p-2 bg-white/5 hover:bg-red-500/20 rounded-lg text-muted-foreground hover:text-red-500 transition-colors"><Trash2 className="w-4 h-4" /></button>
                             </div>
                         )}
                     </div>
@@ -239,7 +241,9 @@ export default function Equipment() {
                             { id: 'Broken', label: 'Broken', color: 'bg-red-500 text-white', icon: AlertTriangle }
                         ] as const).map((opt) => (
                             <button
+                                type="button"
                                 key={opt.id}
+                                aria-label={`Set ${item.name} to ${opt.label}`}
                                 onClick={() => handleStatusChange(item.id, opt.id)}
                                 className={cn(
                                     "py-2 rounded-lg text-[10px] font-bold uppercase transition-all flex items-center justify-center gap-1.5",

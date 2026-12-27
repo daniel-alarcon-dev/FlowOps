@@ -6,9 +6,10 @@ import rateLimit from "express-rate-limit";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { pool } from "./db";
-import { catchAsyncRouteErrors, errorHandler } from "./errors";
+import { asyncHandler, catchAsyncRouteErrors, errorHandler } from "./errors";
 import { registerRoutes } from "./routes";
 import { servePublicAssets, serveSpaFallback } from "./static";
+
 
 const UPLOAD_IMAGE_EXTENSIONS = new Set([".jpg", ".png", ".webp"]);
 
@@ -33,13 +34,16 @@ export async function createApp(): Promise<Express> {
             directives: {
               defaultSrc: ["'self'"],
               scriptSrc: ["'self'"],
-              styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-              fontSrc: ["'self'", "https://fonts.gstatic.com"],
+              styleSrc: ["'self'", "'unsafe-inline'"],
+              fontSrc: ["'self'"],
               imgSrc: ["'self'", "data:", "blob:", "https:"],
               connectSrc: ["'self'", "https://*.sentry.io", "https://*.ingest.sentry.io", "https://*.ingest.de.sentry.io"],
+              workerSrc: ["'self'"],
+              manifestSrc: ["'self'"],
               objectSrc: ["'none'"],
               baseUri: ["'self'"],
               frameAncestors: ["'none'"],
+
             },
           }
         : false,
@@ -59,7 +63,19 @@ export async function createApp(): Promise<Express> {
   app.use("/api/auth/login", authLimiter);
   app.use("/api/auth/register", authLimiter);
 
+  // Public liveness probe for Render. Registered before the session store so a
+  // health check never opens a session or waits on bootstrap work.
+  app.get("/api/health", asyncHandler(async (_req, res) => {
+    try {
+      await pool.query("SELECT 1");
+      res.status(200).json({ ok: true });
+    } catch {
+      res.status(503).json({ ok: false });
+    }
+  }));
+
   // Hashed assets and other build files skip the session store.
+
   if (process.env.NODE_ENV === "production") {
     servePublicAssets(app);
   }

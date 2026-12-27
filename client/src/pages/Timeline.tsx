@@ -70,15 +70,17 @@ export default function Timeline() {
                   </p>
                   
                   {event.photo && (
-                    <div 
+                    <button
+                      type="button"
+                      aria-label="View task photo"
                       onClick={() => setSelectedPhoto(event.photo!)}
-                      className="mt-3 cursor-pointer group relative overflow-hidden rounded-xl border border-white/10"
+                      className="mt-3 cursor-pointer group relative overflow-hidden rounded-xl border border-white/10 w-full"
                     >
-                       <img src={event.photo} alt="Evidence" className="w-full h-32 object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+                       <img src={event.photo} alt="" className="w-full h-32 object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
                        <div className="absolute inset-0 flex items-center justify-center bg-black/40 group-hover:bg-transparent transition-colors">
                           <Camera className="w-6 h-6 text-white drop-shadow-md group-hover:opacity-0 transition-opacity" />
                        </div>
-                    </div>
+                    </button>
                   )}
 
                   {/* CORREGIDO: Cambiado event.role por event.authorRole */}

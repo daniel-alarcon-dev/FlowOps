@@ -36,17 +36,19 @@ export default function Layout({ children, title, showBack = true, className, ac
           {/* ZONA IZQUIERDA: ATRÁS O AJUSTES */}
           <div className="flex items-center w-1/3">
             {showBack ? (
-              <motion.button 
+              <motion.button
+                type="button"
                 whileTap={{ opacity: 0.5 }}
-                onClick={() => setLocation('/')} // O history.back() si prefieres
+                onClick={() => setLocation('/')}
                 className="flex items-center text-flow-green -ml-2 p-2"
               >
                 <ChevronLeft className="w-7 h-7" strokeWidth={2.5} />
                 <span className="text-[17px] font-medium leading-none pb-0.5">Back</span>
               </motion.button>
             ) : (
-              // 👇 AQUÍ ESTÁ EL CAMBIO: BOTÓN DE AJUSTES EN VEZ DE LOGOUT
               <motion.button
+                type="button"
+                aria-label="Open settings"
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setLocation('/settings')}
                 className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-white transition-colors border border-white/5"

@@ -2,6 +2,8 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
+import { VitePWA } from "vite-plugin-pwa";
+
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -49,9 +51,60 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      VitePWA({
+        registerType: "autoUpdate",
+        includeAssets: [
+          "favicon.png",
+          "apple-touch-icon.png",
+          "opengraph.jpg",
+          "icons/icon-192.png",
+          "icons/icon-512.png",
+          "icons/icon-maskable-512.png",
+        ],
+        manifest: {
+          name: "FlowOps",
+          short_name: "FlowOps",
+          description: "Restaurant Operations OS",
+          start_url: "/",
+          display: "standalone",
+          background_color: "#111316",
+          theme_color: "#000000",
+          lang: "en",
+          icons: [
+            {
+              src: "/icons/icon-192.png",
+              sizes: "192x192",
+              type: "image/png",
+            },
+            {
+              src: "/icons/icon-512.png",
+              sizes: "512x512",
+              type: "image/png",
+            },
+            {
+              src: "/icons/icon-maskable-512.png",
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "maskable",
+            },
+          ],
+        },
+        workbox: {
+          globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,woff,woff2,webmanifest}"],
+          navigateFallback: "/index.html",
+          navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => url.pathname.startsWith("/api/"),
+              handler: "NetworkOnly",
+            },
+          ],
+        },
+      }),
       // Last, so it sees the finished client bundle. Disabled unless this is a
       // production build with SENTRY_AUTH_TOKEN, so local and CI builds still pass.
       sentryVitePlugin({
+
         org: "daniel-alarcon-rodriguez",
         project: "flowops",
         authToken: sentryAuthToken,

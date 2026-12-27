@@ -118,6 +118,7 @@ export default function Employees() {
       {canApprove && (
         <div className="flex p-1 bg-white/5 rounded-xl mb-6 relative">
           <button
+            type="button"
             onClick={() => setActiveTab('active')}
             className={cn(
               "flex-1 py-2.5 text-sm font-bold rounded-lg transition-all relative z-10",
@@ -128,6 +129,7 @@ export default function Employees() {
             {activeTab === 'active' && <motion.div layoutId="tab" className="absolute inset-0 bg-white/10 rounded-lg -z-10" />}
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('pending')}
             className={cn(
               "flex-1 py-2.5 text-sm font-bold rounded-lg transition-all relative z-10 flex items-center justify-center gap-2",
@@ -154,13 +156,14 @@ export default function Employees() {
       <div className="space-y-3">
         {activeTab === 'active' || !canApprove ? (
           activeUsers.map((user: User, idx: number) => (
-            <motion.div
+            <motion.button
+              type="button"
               key={user.id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.05 }}
               onClick={() => setSelectedUser(user)}
-              className="bg-card rounded-[20px] p-4 border border-white/[0.04] flex items-center gap-4 relative cursor-pointer hover:bg-white/[0.02] transition-colors"
+              className="bg-card rounded-[20px] p-4 border border-white/[0.04] flex items-center gap-4 relative cursor-pointer hover:bg-white/[0.02] transition-colors w-full text-left"
               data-testid={`user-card-${user.id}`}
             >
               <div className={cn(
@@ -199,7 +202,7 @@ export default function Employees() {
               <div className="text-muted-foreground">
                 <Edit2 className="w-4 h-4" />
               </div>
-            </motion.div>
+            </motion.button>
           ))
         ) : (
            pendingUsers.map((user: User, idx: number) => (
@@ -533,6 +536,8 @@ export default function Employees() {
       {/* Floating Create User Button (Admin Only) */}
       {isSystemAdmin && (
         <motion.button
+          type="button"
+          aria-label="Create user"
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
           whileHover={{ scale: 1.1 }}
