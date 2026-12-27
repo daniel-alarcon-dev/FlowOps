@@ -455,7 +455,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
 
             <div className="grid grid-cols-1 gap-4">
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block flex justify-between">
+                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 flex justify-between">
                     <span>Icon (Emoji) OR Image URL</span>
                     <span className="text-[10px] opacity-50 flex items-center gap-1"><LinkIcon className="w-3 h-3"/> Paste Link</span>
                 </label>
