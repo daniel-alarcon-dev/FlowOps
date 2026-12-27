@@ -223,13 +223,17 @@ describe("chat history, sender, and SSE", () => {
       headers: { cookie: manager, "Content-Type": "application/json" },
       body: JSON.stringify({ text: "Before the cut" }),
     });
+    expect(first.status).toBe(201);
     const firstMessage = await first.json() as ChatMessage;
 
-    await fetch(`${baseUrl}/api/chat`, {
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    const second = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { cookie: manager, "Content-Type": "application/json" },
       body: JSON.stringify({ text: "During the cut" }),
     });
+    expect(second.status).toBe(201);
 
     const stream = await openSse(manager, firstMessage.id);
     try {
