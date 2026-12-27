@@ -1,6 +1,24 @@
-/** One definition of a global account: system admin, or the admin role. */
-export function isGlobalUser(user: { role: string; isSystemAdmin?: boolean } | undefined): boolean {
-  return user?.isSystemAdmin === true || user?.role === "admin";
+interface AccessUser {
+  role: string;
+  isSystemAdmin?: boolean;
+}
+
+/**
+ * System administrator flag. Exclusive to creating users directly,
+ * seeding, reading database status, and editing `isSystemAdmin` accounts.
+ * An `admin` role without this flag is not a system administrator.
+ */
+export function isSystemAdminUser(user: { isSystemAdmin?: boolean } | undefined): boolean {
+  return user?.isSystemAdmin === true;
+}
+
+/**
+ * Global account: `admin` role or system administrator.
+ * Sees every establishment and may manage the menu and operations.
+ * Broader than `isSystemAdminUser`.
+ */
+export function isGlobalUser(user: AccessUser | undefined): boolean {
+  return isSystemAdminUser(user) || user?.role === "admin";
 }
 
 export const ESTABLISHMENTS = ["Bison Den", "Trailblazer Café"] as const;
@@ -71,15 +89,35 @@ export function hasLowerRank(actorRole: string, targetRole: string): boolean {
 
 export function assignableRoles(actor: Pick<UserAccess, "role" | "isSystemAdmin"> | undefined): UserRole[] {
   if (!actor) return [];
-  return USER_ROLES.filter((role) => actor.isSystemAdmin === true || hasLowerRank(actor.role, role));
+  return USER_ROLES.filter((role) => isSystemAdminUser(actor) || hasLowerRank(actor.role, role));
+}
+
+/** Managers and global accounts may list users with contact details and assign roles. */
+export function canManageUsers(user: AccessUser | undefined): boolean {
+  return isGlobalUser(user) || user?.role === "manager";
 }
 
 export function canEditUserRoles(actor: Pick<UserAccess, "role" | "isSystemAdmin"> | undefined): boolean {
-  return isGlobalUser(actor) || actor?.role === "manager";
+  return canManageUsers(actor);
+}
+
+/** Managers and global accounts may create, edit, and delete menu items and ingredients. */
+export function canManageMenu(user: AccessUser | undefined): boolean {
+  return isGlobalUser(user) || user?.role === "manager";
+}
+
+/** Managers, leads, and global accounts may edit inventory, equipment, schedules, and checklists. */
+export function canEditOperations(user: AccessUser | undefined): boolean {
+  return isGlobalUser(user) || user?.role === "manager" || user?.role === "lead";
+}
+
+/** Managers and global accounts may delete inventory items. Leads may edit stock but not delete it. */
+export function canDeleteInventory(user: AccessUser | undefined): boolean {
+  return isGlobalUser(user) || user?.role === "manager";
 }
 
 export function canEditUserProfile(actor: UserAccess, target: UserAccess): boolean {
-  if (target.isSystemAdmin && !actor.isSystemAdmin) return false;
+  if (target.isSystemAdmin && !isSystemAdminUser(actor)) return false;
   return isGlobalUser(actor) || (
     actor.establishment === target.establishment && hasLowerRank(actor.role, target.role)
   );

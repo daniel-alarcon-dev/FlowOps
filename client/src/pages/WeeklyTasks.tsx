@@ -6,6 +6,7 @@ import {
 } from '@/lib/hooks';
 import { ListState } from '@/components/ListState';
 import { useStore } from '@/lib/store';
+import { canEditOperations } from '@shared/access';
 import type { ChecklistListType } from '@shared/requests';
 import type { ChecklistItem, DailyCheck } from '@shared/schema';
 import { cn } from '@/lib/utils';
@@ -167,7 +168,7 @@ export default function WeeklyTasks() {
   const updateChecklistMutation = useUpdateChecklist();
   const deleteChecklistMutation = useDeleteChecklist();
 
-  const canManageTemplates = currentUser?.role === 'manager' || currentUser?.role === 'lead' || currentUser?.isSystemAdmin;
+  const canManageTemplates = canEditOperations(currentUser ?? undefined);
 
   const handlePrevDay = () => setSelectedDate(prev => subDays(prev, 1));
   const handleNextDay = () => setSelectedDate(prev => addDays(prev, 1));

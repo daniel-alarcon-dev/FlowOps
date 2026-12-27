@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Layout from '@/components/Layout';
 import { useStore, type UserRole, type User } from '@/lib/store';
-import { assignableRoles, canEditUserProfile, canEditUserRoles, ESTABLISHMENTS, hasLowerRank, isGlobalUser, type Establishment } from '@shared/access';
+import { assignableRoles, canEditUserProfile, canEditUserRoles, canManageUsers, ESTABLISHMENTS, hasLowerRank, isGlobalUser, isSystemAdminUser, type Establishment } from '@shared/access';
 import { useUsers, usePendingUsers, useApproveUser, useRejectUser, useUpdateUser, useRemoveUser, useCreateUser } from '@/lib/hooks';
 import { ListState } from '@/components/ListState';
 import { cn } from '@/lib/utils';
@@ -18,8 +18,9 @@ export default function Employees() {
   const approvalRoles = assignableRoles(currentUser ?? undefined);
   const canApprove = approvalRoles.length > 0;
   const canAssignRole = canEditUserRoles(currentUser ?? undefined);
+  const canManageTeam = canManageUsers(currentUser ?? undefined);
   const isGlobal = isGlobalUser(currentUser ?? undefined);
-  const isSystemAdmin = currentUser?.isSystemAdmin === true;
+  const isSystemAdmin = isSystemAdminUser(currentUser ?? undefined);
   const { data: allUsers = [], isLoading: usersLoading, isError: usersError, refetch: refetchUsers } = useUsers();
   const { data: pendingUsers = [], isLoading: pendingLoading, isError: pendingError, refetch: refetchPending } = usePendingUsers(canApprove);
   const approveMutation = useApproveUser();
@@ -56,7 +57,7 @@ export default function Employees() {
   const showingPending = canApprove && activeTab === "pending";
   const canEditSelected = selectedUser && currentUser && selectedUser.id !== currentUser.id
     && canEditUserProfile(currentUser, selectedUser);
-  const canDeleteSelected = canEditSelected && canAssignRole
+  const canDeleteSelected = canEditSelected && canManageTeam
     && (isSystemAdmin || hasLowerRank(currentUser.role, selectedUser.role));
 
   const startEdit = (user: User) => {
