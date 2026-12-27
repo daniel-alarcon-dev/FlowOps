@@ -16,6 +16,8 @@ beforeAll(() => {
   fs.writeFileSync(path.join(distPath, "index.html"), "<!doctype html><title>FlowOps</title>");
   fs.writeFileSync(path.join(distPath, "assets", "app-test.js"), "console.log('ok');");
   fs.writeFileSync(path.join(distPath, "favicon.ico"), "icon");
+  fs.writeFileSync(path.join(distPath, "sw.js"), "self.addEventListener('install', () => {});");
+  fs.writeFileSync(path.join(distPath, "manifest.webmanifest"), "{\"name\":\"FlowOps\"}");
 
   servePublicAssets(app, distPath);
   app.use((_req, _res, next) => {
@@ -46,6 +48,16 @@ describe("production static files", () => {
     expect(missing.text).not.toContain("FlowOps");
     expect(missing.text).not.toContain("ENOENT");
     expect(missing.text).not.toContain("missing-chunk.js");
+  });
+
+  it("does not cache the service worker or web manifest", async () => {
+    sessionHits = 0;
+    const worker = await request(app).get("/sw.js").expect(200);
+    expect(worker.headers["cache-control"]).toBe("no-cache");
+    expect(sessionHits).toBe(0);
+
+    const manifest = await request(app).get("/manifest.webmanifest").expect(200);
+    expect(manifest.headers["cache-control"]).toBe("no-cache");
   });
 
   it("serves the SPA shell for a client route and leaves API routes alone", async () => {

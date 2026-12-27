@@ -294,7 +294,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
       <div className="mb-6 space-y-2">
          {currentPath && (
              <div className="flex items-center justify-between">
-                 <button onClick={handleBack} className="flex items-center text-muted-foreground hover:text-white text-sm font-medium transition-colors mb-2">
+                 <button type="button" onClick={handleBack} className="flex items-center text-muted-foreground hover:text-white text-sm font-medium transition-colors mb-2">
                     <ChevronLeft className="w-4 h-4 mr-1" /> Back
                  </button>
                  <div className="text-xs text-muted-foreground px-1 flex items-center gap-1">
@@ -304,8 +304,8 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
          )}
          <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search..." className="pl-9 bg-black/20 border-white/10 h-10 rounded-xl" />
-            {searchQuery && <button onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"><X className="w-4 h-4"/></button>}
+            <Input aria-label="Search inventory" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search..." className="pl-9 bg-black/20 border-white/10 h-10 rounded-xl" />
+            {searchQuery && <button type="button" aria-label="Clear search" onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"><X className="w-4 h-4"/></button>}
          </div>
       </div>
 
@@ -329,16 +329,18 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
             {visibleFolders.length > 0 && (
             <div className="grid grid-cols-2 gap-3 mb-6">
                 {visibleFolders.map((folder) => (
-                <motion.div key={folder} onClick={() => handleEnterFolder(folder)} className="bg-card hover:bg-white/5 cursor-pointer rounded-[20px] p-4 border border-white/[0.04] flex flex-col items-center gap-3 relative group">
+                <div key={folder} className="bg-card hover:bg-white/5 rounded-[20px] p-4 border border-white/[0.04] flex flex-col items-center gap-3 relative group">
                     {canEdit && (
                         <div className="absolute top-2 right-2 flex gap-1 z-10">
-                            <button onClick={(e) => { e.stopPropagation(); setEditingFolder(folder); setFolderNewName(folder); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
-                            {canDelete && <button onClick={(e) => { e.stopPropagation(); setDeletingFolder(folder); }} className="p-1.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-3 h-3"/></button>}
+                            <button type="button" aria-label={`Rename folder ${folder}`} onClick={() => { setEditingFolder(folder); setFolderNewName(folder); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
+                            {canDelete && <button type="button" aria-label={`Delete folder ${folder}`} onClick={() => setDeletingFolder(folder)} className="p-1.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-3 h-3"/></button>}
                         </div>
                     )}
+                    <button type="button" onClick={() => handleEnterFolder(folder)} className="flex flex-col items-center gap-3 w-full">
                     <div className="w-12 h-12 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center mt-2"><Folder className="w-6 h-6" /></div>
                     <span className="font-bold text-white truncate w-full text-center">{folder}</span>
-                </motion.div>
+                    </button>
+                </div>
                 ))}
             </div>
             )}
@@ -349,8 +351,8 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                     className="rounded-[20px] p-5 border border-white/5 bg-card shadow-sm relative group overflow-hidden mb-3"
                 >
                     <div className="absolute top-4 right-4 flex gap-2 z-10">
-                        {canEdit && <button onClick={() => { setIsAddingItem(true); setEditingItem(item); setNewItemName(item.name); setNewItemIcon(item.emoji); setNewItemQty(String(item.quantity)); setNewItemUnit(item.unit || "units"); setNewItemCost(String(item.costPerUnit ?? 0)); setNewItemMinStock(String(item.minStock ?? 0)); setImageError(false); }} className="p-2 bg-black/20 hover:bg-white/10 rounded-lg text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4"/></button>}
-                        {canDelete && <button onClick={() => deleteMutation.mutate(item.id)} className="p-2 bg-black/20 hover:bg-red-500/20 rounded-lg text-muted-foreground hover:text-red-500"><Trash2 className="w-4 h-4"/></button>}
+                        {canEdit && <button type="button" aria-label={`Edit ${item.name}`} onClick={() => { setIsAddingItem(true); setEditingItem(item); setNewItemName(item.name); setNewItemIcon(item.emoji); setNewItemQty(String(item.quantity)); setNewItemUnit(item.unit || "units"); setNewItemCost(String(item.costPerUnit ?? 0)); setNewItemMinStock(String(item.minStock ?? 0)); setImageError(false); }} className="p-2 bg-black/20 hover:bg-white/10 rounded-lg text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4"/></button>}
+                        {canDelete && <button type="button" aria-label={`Delete ${item.name}`} onClick={() => deleteMutation.mutate(item.id)} className="p-2 bg-black/20 hover:bg-red-500/20 rounded-lg text-muted-foreground hover:text-red-500"><Trash2 className="w-4 h-4"/></button>}
                     </div>
 
                     <div className="flex items-center gap-4 mb-5">

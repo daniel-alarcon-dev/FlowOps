@@ -9,6 +9,15 @@ const __dirname = path.dirname(__filename);
 const HASHED_ASSET_CACHE = "public, max-age=31536000, immutable";
 const ROOT_STATIC_CACHE = "public, max-age=3600";
 const INDEX_CACHE = "no-cache";
+const NO_CACHE = "no-cache";
+
+function isServiceWorkerAsset(filePath: string): boolean {
+  const base = path.basename(filePath);
+  return base === "sw.js"
+    || base === "registerSW.js"
+    || base === "manifest.webmanifest"
+    || base.startsWith("workbox-");
+}
 
 export function defaultDistPath(): string {
   return path.resolve(__dirname, "..", "dist", "public");
@@ -39,8 +48,8 @@ export function servePublicAssets(app: Express, distPath: string = defaultDistPa
     index: false,
     fallthrough: true,
     maxAge: "1h",
-    setHeaders(res) {
-      res.setHeader("Cache-Control", ROOT_STATIC_CACHE);
+    setHeaders(res, filePath) {
+      res.setHeader("Cache-Control", isServiceWorkerAsset(filePath) ? NO_CACHE : ROOT_STATIC_CACHE);
     },
   }));
 }

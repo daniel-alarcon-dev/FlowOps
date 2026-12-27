@@ -213,11 +213,11 @@ export default function Sales() {
                 </div>
                 <div className="relative z-20">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    <Input value={analysisSearch} onChange={(e) => { setAnalysisSearch(e.target.value); setSelectedDishId(null); }} onFocus={() => setSelectedDishId(null)} placeholder="Search menu item..." className="pl-9 bg-black/40 border-white/10 h-11 rounded-xl" />
+                    <Input aria-label="Search menu item" value={analysisSearch} onChange={(e) => { setAnalysisSearch(e.target.value); setSelectedDishId(null); }} onFocus={() => setSelectedDishId(null)} placeholder="Search menu item..." className="pl-9 bg-black/40 border-white/10 h-11 rounded-xl" />
                     {analysisSearch && !selectedDishId && (
                         <div className="absolute top-12 left-0 right-0 bg-[#1C1C1E] border border-white/10 rounded-xl shadow-2xl max-h-48 overflow-y-auto z-50">
                             {menu.filter((m: any) => m.name.toLowerCase().includes(analysisSearch.toLowerCase())).map((dish: any) => (
-                                <button key={dish.id} onClick={() => { setSelectedDishId(dish.id); setAnalysisSearch(dish.name); }} className="w-full text-left px-4 py-3 hover:bg-white/5 flex items-center gap-3 transition-colors border-b border-white/5 last:border-0">
+                                <button type="button" key={dish.id} onClick={() => { setSelectedDishId(dish.id); setAnalysisSearch(dish.name); }} className="w-full text-left px-4 py-3 hover:bg-white/5 flex items-center gap-3 transition-colors border-b border-white/5 last:border-0">
                                     <ChefHat className="w-4 h-4 text-muted-foreground" /><span className="text-sm font-bold text-white">{dish.name}</span>
                                 </button>
                             ))}
@@ -252,7 +252,7 @@ export default function Sales() {
           <h3 className="font-bold text-white text-lg">Quick Sales Entry</h3>
           <div>
             {currentFolder ? (
-               <button onClick={() => setCurrentFolder(null)} className="flex items-center text-muted-foreground hover:text-white text-sm font-medium transition-colors mb-4"><ChevronLeft className="w-4 h-4 mr-1" /> Back to Categories</button>
+               <button type="button" onClick={() => setCurrentFolder(null)} className="flex items-center text-muted-foreground hover:text-white text-sm font-medium transition-colors mb-4"><ChevronLeft className="w-4 h-4 mr-1" /> Back to Categories</button>
             ) : (
                 <div className="flex items-center gap-2 mb-4 text-muted-foreground text-sm"><Folder className="w-4 h-4" /> <span>Browse Menu</span></div>
             )}
@@ -267,10 +267,10 @@ export default function Sales() {
             {!currentFolder && (
               <div className="grid grid-cols-2 gap-3 mb-6">
                 {folders.map((folderName, idx) => (
-                  <motion.div key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} onClick={() => setCurrentFolder(folderName)} className="bg-card hover:bg-white/5 cursor-pointer rounded-[20px] p-4 border border-white/[0.04] flex flex-col items-center gap-3">
+                  <motion.button type="button" key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} onClick={() => setCurrentFolder(folderName)} className="bg-card hover:bg-white/5 cursor-pointer rounded-[20px] p-4 border border-white/[0.04] flex flex-col items-center gap-3">
                     <div className="w-12 h-12 rounded-full bg-teal-500/10 text-teal-400 flex items-center justify-center"><Folder className="w-6 h-6" /></div>
                     <span className="font-bold text-white truncate w-full text-center">{folderName}</span>
-                  </motion.div>
+                  </motion.button>
                 ))}
               </div>
             )}
@@ -280,9 +280,9 @@ export default function Sales() {
                     <div key={dish.id} className="bg-card p-4 rounded-2xl border border-white/5 flex items-center justify-between">
                         <div className="flex-1 pr-4"><h4 className="font-bold text-white truncate">{dish.name}</h4><span className="text-[10px] text-muted-foreground bg-white/5 px-2 py-0.5 rounded uppercase">{dish.category || 'Uncategorized'}</span></div>
                         <div className="flex items-center gap-3 bg-black/40 p-1.5 rounded-xl border border-white/10">
-                        <button onClick={() => updateQty(dish.id, -1)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 text-white hover:bg-white/10 active:scale-90 transition"><Minus className="w-4 h-4" /></button>
-                        <Input type="number" className="w-12 h-8 bg-transparent border-none text-center font-bold text-lg p-0 focus-visible:ring-0 text-white" value={quantities[dish.id] || 0} onChange={(e) => handleInputChange(dish.id, e.target.value)} />
-                        <button onClick={() => updateQty(dish.id, 1)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-flow-green text-black hover:bg-flow-green/90 active:scale-90 transition shadow-lg shadow-flow-green/20"><Plus className="w-4 h-4 stroke-[3px]" /></button>
+                        <button type="button" aria-label={`Decrease ${dish.name}`} onClick={() => updateQty(dish.id, -1)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 text-white hover:bg-white/10 active:scale-90 transition"><Minus className="w-4 h-4" /></button>
+                        <Input type="number" aria-label={`${dish.name} quantity`} className="w-12 h-8 bg-transparent border-none text-center font-bold text-lg p-0 focus-visible:ring-0 text-white" value={quantities[dish.id] || 0} onChange={(e) => handleInputChange(dish.id, e.target.value)} />
+                        <button type="button" aria-label={`Increase ${dish.name}`} onClick={() => updateQty(dish.id, 1)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-flow-green text-black hover:bg-flow-green/90 active:scale-90 transition shadow-lg shadow-flow-green/20"><Plus className="w-4 h-4 stroke-[3px]" /></button>
                         </div>
                     </div>
                     ))}
@@ -406,12 +406,14 @@ export default function Sales() {
           <div className="space-y-4">
              <div className="flex p-1 bg-black/40 rounded-xl border border-white/10 w-fit">
                 <button 
+                  type="button"
                   onClick={() => setHistoryTab('sales')}
                   className={cn("px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2", historyTab === 'sales' ? "bg-flow-green text-black shadow-lg" : "text-muted-foreground hover:text-white")}
                 >
                     <BarChart3 className="w-4 h-4" /> Sales (Menu)
                 </button>
                 <button 
+                  type="button"
                   onClick={() => setHistoryTab('inventory')}
                   className={cn("px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2", historyTab === 'inventory' ? "bg-blue-500 text-white shadow-lg" : "text-muted-foreground hover:text-white")}
                 >

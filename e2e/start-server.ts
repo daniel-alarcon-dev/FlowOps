@@ -26,7 +26,6 @@ async function main(): Promise<void> {
   const { db, pool } = await import("../api/db");
   const schema = await import("../shared/schema");
   const { createApp } = await import("../api/app");
-  const { bootstrapSystemAdmin } = await import("../api/bootstrap");
   const { servePublicAssets, serveSpaFallback } = await import("../api/static");
 
   await migrate(db, { migrationsFolder: "migrations" });
@@ -77,8 +76,8 @@ async function main(): Promise<void> {
     unit: "units",
   });
 
-  await bootstrapSystemAdmin();
   const app = await createApp();
+
   servePublicAssets(app);
   serveSpaFallback(app);
   const server = app.listen(Number(PORT), "0.0.0.0", () => {
