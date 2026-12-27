@@ -102,7 +102,7 @@ export default function Login() {
         className="w-full max-w-sm space-y-8 relative z-10"
       >
         <div className="text-center space-y-2">
-          <h1 className="text-4xl font-bold tracking-tighter bg-gradient-to-br from-white to-white/60 bg-clip-text text-transparent">FlowOps</h1>
+          <h1 className="text-4xl font-bold tracking-tighter bg-linear-to-br from-white to-white/60 bg-clip-text text-transparent">FlowOps</h1>
           <p className="text-muted-foreground text-sm">Restaurant Operations OS</p>
         </div>
 

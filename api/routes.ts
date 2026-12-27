@@ -89,6 +89,31 @@ function toPublicUser(user: User): PublicUser {
   return publicUser;
 }
 
+function sessionFieldValue(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString();
+  return value ?? null;
+}
+
+function publicUsersEqual(left: PublicUser, right: PublicUser): boolean {
+  const keys: (keyof PublicUser)[] = [
+    "id",
+    "name",
+    "email",
+    "username",
+    "role",
+    "status",
+    "establishment",
+    "phoneNumber",
+    "isSystemAdmin",
+    "createdAt",
+    "avatarUrl",
+  ];
+  for (const key of keys) {
+    if (sessionFieldValue(left[key]) !== sessionFieldValue(right[key])) return false;
+  }
+  return true;
+}
+
 function isSystemAdminUser(user: SessionUser | undefined): boolean {
   return user?.isSystemAdmin === true;
 }
@@ -263,7 +288,10 @@ export async function registerRoutes(app: Express): Promise<void> {
       res.status(401).json({ message: "Not authenticated" });
       return;
     }
-    req.session.user = toPublicUser(fresh);
+    const publicUser = toPublicUser(fresh);
+    if (!publicUsersEqual(req.session.user, publicUser)) {
+      req.session.user = publicUser;
+    }
     next();
   }));
 
@@ -326,7 +354,13 @@ export async function registerRoutes(app: Express): Promise<void> {
 
       const publicUser = toPublicUser(user);
       req.session.user = publicUser;
-      res.json(publicUser);
+      req.session.save((err) => {
+        if (err) {
+          res.status(500).json({ message: "Login failed" });
+          return;
+        }
+        res.json(publicUser);
+      });
     } catch {
       res.status(500).json({ message: "Login failed" });
     }

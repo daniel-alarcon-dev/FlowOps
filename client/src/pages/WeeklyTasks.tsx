@@ -55,7 +55,7 @@ function TaskColumn({
 
   return (
     <div className="bg-card border border-white/5 rounded-3xl overflow-hidden flex flex-col h-full shadow-lg">
-      <div className="p-5 border-b border-white/5 bg-white/[0.02] relative overflow-hidden">
+      <div className="p-5 border-b border-white/5 bg-white/2 relative overflow-hidden">
         <div className={cn("absolute bottom-0 left-0 h-1 transition-all duration-700", color.replace('text-', 'bg-'))} style={{ width: `${progress}%`, opacity: 0.3 }} />
 
         <div className="flex justify-between items-start mb-3 relative z-10">
@@ -110,7 +110,7 @@ function TaskColumn({
                       : "border-white/20 text-transparent hover:border-white/40 bg-black/20"
                   )}
                >
-                  <Check className="w-4 h-4 stroke-[4]" />
+                  <Check className="w-4 h-4 stroke-4" />
                </button>
 
                <button type="button" onClick={() => onOpen(tpl)} className="flex-1 min-w-0 flex items-center gap-3 text-left">

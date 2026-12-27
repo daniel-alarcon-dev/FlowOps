@@ -163,7 +163,7 @@ export default function Employees() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.05 }}
               onClick={() => setSelectedUser(user)}
-              className="bg-card rounded-[20px] p-4 border border-white/[0.04] flex items-center gap-4 relative cursor-pointer hover:bg-white/[0.02] transition-colors w-full text-left"
+              className="bg-card rounded-[20px] p-4 border border-white/4 flex items-center gap-4 relative cursor-pointer hover:bg-white/2 transition-colors w-full text-left"
               data-testid={`user-card-${user.id}`}
             >
               <div className={cn(

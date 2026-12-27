@@ -329,7 +329,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
             {visibleFolders.length > 0 && (
             <div className="grid grid-cols-2 gap-3 mb-6">
                 {visibleFolders.map((folder) => (
-                <div key={folder} className="bg-card hover:bg-white/5 rounded-[20px] p-4 border border-white/[0.04] flex flex-col items-center gap-3 relative group">
+                <div key={folder} className="bg-card hover:bg-white/5 rounded-[20px] p-4 border border-white/4 flex flex-col items-center gap-3 relative group">
                     {canEdit && (
                         <div className="absolute top-2 right-2 flex gap-1 z-10">
                             <button type="button" aria-label={`Rename folder ${folder}`} onClick={() => { setEditingFolder(folder); setFolderNewName(folder); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
@@ -455,7 +455,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
 
             <div className="grid grid-cols-1 gap-4">
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block flex justify-between">
+                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 flex justify-between">
                     <span>Icon (Emoji) OR Image URL</span>
                     <span className="text-[10px] opacity-50 flex items-center gap-1"><LinkIcon className="w-3 h-3"/> Paste Link</span>
                 </label>

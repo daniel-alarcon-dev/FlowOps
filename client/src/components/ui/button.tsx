@@ -17,7 +17,7 @@ const buttonVariants = cva(
           "bg-destructive text-destructive-foreground shadow-sm border-destructive-border",
         outline:
 
-          " border [border-color:var(--button-outline)] shadow-xs active:shadow-none ",
+          " border border-(--button-outline) shadow-xs active:shadow-none ",
         secondary:
          
           "border bg-secondary text-secondary-foreground border border-secondary-border ",

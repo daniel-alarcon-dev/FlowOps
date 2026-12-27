@@ -166,7 +166,7 @@ export default function Chat() {
             </div>
           )}
 
-          <div className="bg-black/40 p-2 pl-2 rounded-[32px] border border-white/10 flex items-center gap-2">
+          <div className="bg-black/40 p-2 pl-2 rounded-4xl border border-white/10 flex items-center gap-2">
             <Input
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value)}

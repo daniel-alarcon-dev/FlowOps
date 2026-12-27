@@ -205,7 +205,7 @@ export default function Sales() {
     <Layout title="Sales & Analytics" showBack={true}>
       <div className="space-y-8 pb-24">
         {/* === SECTION 1: DISH PERFORMANCE === */}
-        <section className="bg-black/20 rounded-[24px] border border-white/5 overflow-hidden">
+        <section className="bg-black/20 rounded-3xl border border-white/5 overflow-hidden">
             <div className="p-5 border-b border-white/5 flex flex-col gap-4">
                 <div className="flex items-center gap-2">
                     <div className="p-2 bg-purple-500/10 rounded-lg text-purple-400"><LineChart className="w-5 h-5" /></div>
@@ -267,7 +267,7 @@ export default function Sales() {
             {!currentFolder && (
               <div className="grid grid-cols-2 gap-3 mb-6">
                 {folders.map((folderName, idx) => (
-                  <motion.button type="button" key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} onClick={() => setCurrentFolder(folderName)} className="bg-card hover:bg-white/5 cursor-pointer rounded-[20px] p-4 border border-white/[0.04] flex flex-col items-center gap-3">
+                  <motion.button type="button" key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} onClick={() => setCurrentFolder(folderName)} className="bg-card hover:bg-white/5 cursor-pointer rounded-[20px] p-4 border border-white/4 flex flex-col items-center gap-3">
                     <div className="w-12 h-12 rounded-full bg-teal-500/10 text-teal-400 flex items-center justify-center"><Folder className="w-6 h-6" /></div>
                     <span className="font-bold text-white truncate w-full text-center">{folderName}</span>
                   </motion.button>
@@ -295,7 +295,7 @@ export default function Sales() {
           </Button>
         </section>
 
-        <section className="bg-black/20 rounded-[24px] border border-white/5 p-5 space-y-4">
+        <section className="bg-black/20 rounded-3xl border border-white/5 p-5 space-y-4">
           <div>
             <h3 className="font-bold text-white">Record waste</h3>
             <p className="text-xs text-muted-foreground">Waste deducts stock and recalculates the item status.</p>
@@ -331,7 +331,7 @@ export default function Sales() {
           </div>
         </section>
 
-        <section className="bg-black/20 rounded-[24px] border border-white/5 p-5 space-y-4">
+        <section className="bg-black/20 rounded-3xl border border-white/5 p-5 space-y-4">
           <div>
             <h3 className="font-bold text-white">Waste report</h3>
             <p className="text-xs text-muted-foreground">Totals from recorded waste, grouped by reason and item.</p>
