@@ -4,7 +4,7 @@ import { useStore } from '@/lib/store';
 import { useInventory, useUpdateInventory, useCreateInventory, useDeleteInventory, useWasteInventory } from '@/lib/hooks';
 import { ListState } from '@/components/ListState';
 import type { Inventory as InventoryType } from '@shared/schema';
-import { isUnit, UNITS, type Unit } from '@shared/access';
+import { canDeleteInventory, canEditOperations, isUnit, UNITS, type Unit } from '@shared/access';
 import { WASTE_REASONS, type WasteReason } from '@shared/inventory';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -96,9 +96,8 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
   const [newItemCost, setNewItemCost] = useState("");
   const [newItemMinStock, setNewItemMinStock] = useState("");
 
-  const isAdmin = currentUser?.isSystemAdmin === true;
-  const canEdit = currentUser?.role === 'manager' || currentUser?.role === 'lead' || isAdmin;
-  const canDelete = currentUser?.role === 'manager' || isAdmin;
+  const canEdit = canEditOperations(currentUser ?? undefined);
+  const canDelete = canDeleteInventory(currentUser ?? undefined);
 
   // --- FILTRADO ---
   const itemsInCurrentPath = useMemo(() => {

@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
+import { canEditOperations } from '@shared/access';
 import { isPhotoDataUrl, PHOTO_MIME_TYPES } from '@shared/photos';
 import { compressImageToDataUrl } from '@/lib/compress-image';
 import { useToast } from '@/hooks/use-toast';
@@ -81,7 +82,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const canEdit = currentUser?.role === 'manager' || currentUser?.role === 'lead' || currentUser?.isSystemAdmin;
+  const canEdit = canEditOperations(currentUser ?? undefined);
 
   // --- LÓGICA DE SEMANA (NUEVO) ---
   const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 }); // Empieza Lunes

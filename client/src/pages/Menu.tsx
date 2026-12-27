@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
-import { isUnit, UNITS } from '@shared/access';
+import { canManageMenu, isUnit, UNITS } from '@shared/access';
 import type { Ingredient, Inventory, MenuItem } from '@shared/schema';
 import { useMenu, useCreateMenuItem, useUpdateMenuItem, useDeleteMenuItem, useAddIngredient, useUpdateIngredient, useDeleteIngredient, useInventory } from '@/lib/hooks';
 import { ListState } from '@/components/ListState';
@@ -70,8 +70,7 @@ export default function Menu() {
   const [ingNotes, setIngNotes] = useState("");
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
 
-  const isAdmin = currentUser?.isSystemAdmin === true;
-  const canManageMenu = currentUser?.role === 'manager' || isAdmin;
+  const mayManageMenu = canManageMenu(currentUser ?? undefined);
   const ingredientQuantity = Number(ingQty);
   const quantityUnchanged = editingIngredient != null && ingQty === String(editingIngredient.quantity);
   const canSaveIngredient = ingName.trim().length > 0
@@ -197,7 +196,7 @@ export default function Menu() {
     <Layout 
       title={currentFolder ? currentFolder : "Menu & Portions"}
       showBack={!currentFolder} 
-      action={canManageMenu && (
+      action={mayManageMenu && (
           <motion.button type="button" aria-label="Add dish" whileTap={{ scale: 0.9 }} onClick={handleOpenAddDish} className="w-9 h-9 rounded-full bg-flow-green text-black flex items-center justify-center shadow-lg shadow-flow-green/20">
             <Plus className="w-5 h-5" strokeWidth={3} />
           </motion.button>
@@ -218,7 +217,7 @@ export default function Menu() {
       <ListState
         isLoading={isLoading}
         isError={isError}
-        isEmpty={(!currentFolder && menu.length === 0 && !canManageMenu) || (currentFolder !== null && displayedItems.length === 0)}
+        isEmpty={(!currentFolder && menu.length === 0 && !mayManageMenu) || (currentFolder !== null && displayedItems.length === 0)}
         emptyLabel="No dishes here yet."
         errorLabel="Menu could not be loaded."
         onRetry={() => { void refetch(); }}
@@ -234,7 +233,7 @@ export default function Menu() {
                 transition={{ delay: idx * 0.05 }}
                 className="bg-card hover:bg-white/5 rounded-[20px] p-4 border border-white/4 flex flex-col items-center gap-3 relative group"
               >
-                {canManageMenu && (
+                {mayManageMenu && (
                     <div className="absolute top-2 right-2 flex gap-1 z-10">
                          <button type="button" aria-label={`Rename category ${folderName}`} onClick={() => { setEditingFolder(folderName); setFolderNewName(folderName); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
                          <button type="button" aria-label={`Delete category ${folderName}`} onClick={() => setDeletingFolder(folderName)} className="p-1.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-3 h-3"/></button>
@@ -249,7 +248,7 @@ export default function Menu() {
               </motion.div>
             ))}
             
-            {canManageMenu && (
+            {mayManageMenu && (
                 <button type="button" onClick={handleOpenAddDish} className="bg-white/5 hover:bg-white/10 border border-dashed border-white/10 rounded-[20px] p-4 flex flex-col items-center justify-center gap-2 text-muted-foreground hover:text-white transition-colors">
                     <FolderPlus className="w-6 h-6 opacity-50" /> <span className="text-xs font-bold">New Category</span>
                 </button>
@@ -262,7 +261,7 @@ export default function Menu() {
         {displayedItems.map((dish, idx) => (
           <motion.div key={dish.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.05 }} className="bg-card rounded-3xl border border-white/4 overflow-hidden group">
             <div className="p-5 flex items-center justify-between hover:bg-white/5 transition-colors relative">
-               {canManageMenu && (
+               {mayManageMenu && (
                   <div className="absolute top-5 right-12 flex items-center gap-1 z-10">
                     <button type="button" aria-label={`Edit ${dish.name}`} onClick={() => openEditDish(dish)} className="p-2 text-muted-foreground hover:text-flow-green transition-colors"><Edit2 className="w-4 h-4" /></button>
                     <button type="button" aria-label={`Delete ${dish.name}`} onClick={() => deleteMenuItemMutation.mutate(dish.id)} className="p-2 text-muted-foreground hover:text-flow-red transition-colors"><Trash2 className="w-4 h-4" /></button>
@@ -286,12 +285,12 @@ export default function Menu() {
                          <div className="flex-1"><span className="font-semibold text-white">{ing.name}</span>{ing.notes && <p className="text-xs text-muted-foreground italic mt-0.5">"{ing.notes}"</p>}</div>
                          <div className="flex items-center gap-3">
                            <div className="text-right"><span className="text-lg font-bold text-flow-green">{ing.quantity}</span><span className="text-xs text-muted-foreground uppercase ml-1 font-medium">{ing.unit}</span></div>
-                           {canManageMenu && <button type="button" aria-label={`Edit ingredient ${ing.name}`} onClick={() => openEditIngredient(ing)} className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4" /></button>}
+                           {mayManageMenu && <button type="button" aria-label={`Edit ingredient ${ing.name}`} onClick={() => openEditIngredient(ing)} className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4" /></button>}
                          </div>
                       </div>
                     ))}
                     {dish.ingredients.length === 0 && <p className="text-center text-muted-foreground text-sm py-2">No ingredients.</p>}
-                    {canManageMenu && <Button onClick={() => openAddIngredient(dish.id)} variant="ghost" className="w-full border border-dashed border-white/10 text-muted-foreground hover:text-white h-10 rounded-xl"><Plus className="w-4 h-4 mr-2" /> Add Ingredient</Button>}
+                    {mayManageMenu && <Button onClick={() => openAddIngredient(dish.id)} variant="ghost" className="w-full border border-dashed border-white/10 text-muted-foreground hover:text-white h-10 rounded-xl"><Plus className="w-4 h-4 mr-2" /> Add Ingredient</Button>}
                   </div>
                 </motion.div>
               )}

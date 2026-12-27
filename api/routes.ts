@@ -39,7 +39,8 @@ import { db } from "./db";
 import { eq, and, asc, desc, gte, lte, sql, count } from "drizzle-orm";
 import {
   assignableRoles, canAccessEstablishment, canEditUserProfile, canEditUserRoles,
-  convertQuantity, hasLowerRank, isGlobalUser,
+  canManageMenu, canManageUsers, convertQuantity, hasLowerRank, isGlobalUser,
+  isSystemAdminUser, type UserRole,
 } from "@shared/access";
 import { asyncHandler } from "./errors";
 import {
@@ -112,14 +113,6 @@ function publicUsersEqual(left: PublicUser, right: PublicUser): boolean {
     if (sessionFieldValue(left[key]) !== sessionFieldValue(right[key])) return false;
   }
   return true;
-}
-
-function isSystemAdminUser(user: SessionUser | undefined): boolean {
-  return user?.isSystemAdmin === true;
-}
-
-function canManageUsers(user: SessionUser | undefined): boolean {
-  return user?.role === 'manager' || isSystemAdminUser(user);
 }
 
 function establishmentForCreate(actor: SessionUser, requested: string | undefined): string {
@@ -270,6 +263,37 @@ function requireAuth(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
+/** Allows the listed roles. System administrators pass even when their role is not listed. */
+function requireRole(...roles: UserRole[]) {
+  const allowed = new Set<string>(roles);
+  return (req: Request, res: Response, next: NextFunction): void => {
+    requireAuth(req, res, () => {
+      const user = req.session.user;
+      if (user && (isSystemAdminUser(user) || allowed.has(user.role))) {
+        next();
+        return;
+      }
+      res.status(403).json({ message: "Forbidden" });
+    });
+  };
+}
+
+function requireSystemAdmin(req: Request, res: Response, next: NextFunction): void {
+  requireAuth(req, res, () => {
+    if (!isSystemAdminUser(req.session.user)) {
+      res.status(403).json({ message: "Only system admins can perform this action" });
+      return;
+    }
+    next();
+  });
+}
+
+function denyUnlessCanManageMenu(actor: SessionUser, res: Response, message: string): boolean {
+  if (canManageMenu(actor)) return false;
+  res.status(403).json({ message });
+  return true;
+}
+
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
 export async function registerRoutes(app: Express): Promise<void> {
@@ -380,7 +404,7 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== USERS MANAGEMENT ====================
   // List all users
-  app.get("/api/users", async (req, res) => {
+  app.get("/api/users", requireAuth, async (req, res) => {
     const actor = req.session.user;
     if (!actor) return res.sendStatus(401);
     let query = db.select().from(users);
@@ -392,7 +416,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
 
   // List pending users
-  app.get("/api/users/pending", async (req, res) => {
+  app.get("/api/users/pending", requireAuth, async (req, res) => {
     const actor = req.session.user;
     if (!actor) return res.sendStatus(401);
 
@@ -406,7 +430,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.json(filteredUsers.map((user) => toVisibleUser(user, actor)));
   });
 
-  app.post("/api/users/:id/approve", async (req, res) => {
+  app.post("/api/users/:id/approve", requireAuth, async (req, res) => {
     const actor = req.session.user;
     if (!actor) return res.sendStatus(401);
     const [targetUser] = await db.select().from(users).where(eq(users.id, routeParam(req, "id"))).limit(1);
@@ -440,7 +464,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
 
   // Reject user
-  app.delete("/api/users/:id/reject", async (req, res) => {
+  app.delete("/api/users/:id/reject", requireAuth, async (req, res) => {
     const actor = req.session.user;
     if (!actor) return res.sendStatus(401);
     const [targetUser] = await db.select().from(users).where(eq(users.id, routeParam(req, "id"))).limit(1);
@@ -450,7 +474,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.json({ message: "User rejected" });
   });
 
-  app.patch("/api/users/:id", async (req: Request, res: Response) => {
+  app.patch("/api/users/:id", requireAuth, async (req: Request, res: Response) => {
     if (!req.session.user) return res.status(401).json({ message: "Not authenticated" });
 
     const actor = req.session.user;
@@ -483,7 +507,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.json(toPublicUser(user));
   });
 
-  app.delete("/api/users/:id", async (req, res) => {
+  app.delete("/api/users/:id", requireAuth, async (req, res) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const [existing] = await db.select().from(users).where(eq(users.id, routeParam(req, "id"))).limit(1);
@@ -1239,11 +1263,9 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.json(items.map((item) => ({ ...item, ingredients: grouped.get(item.id) ?? [] })));
   });
   
-  app.post("/api/menu", async (req: Request, res: Response) => {
+  app.post("/api/menu", requireRole("admin", "manager"), async (req: Request, res: Response) => {
     const actor = req.session.user;
-    if (!actor || (!isSystemAdminUser(actor) && actor.role !== "manager")) {
-      return res.status(403).json({ message: "Only managers can add menu items" });
-    }
+    if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const { establishment: requested, ...data } = createMenuItemSchema.parse(req.body);
     const establishment = establishmentForCreate(actor, requested);
     try {
@@ -1263,14 +1285,12 @@ export async function registerRoutes(app: Express): Promise<void> {
     }
   });
   
-  app.patch("/api/menu/:id", async (req: Request, res: Response) => {
+  app.patch("/api/menu/:id", requireAuth, async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
     await loadEstablishmentResource(actor, menuItems, id, "Menu item not found");
-    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
-      return res.status(403).json({ message: "Only managers can update menu items" });
-    }
+    if (denyUnlessCanManageMenu(actor, res, "Only managers can update menu items")) return;
     const updates = menuPatchSchema.parse(req.body);
     
     const item = await storage.updateMenuItem(id, updates);
@@ -1278,7 +1298,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.json(item);
   });
   
-  app.delete("/api/menu/:id", async (req: Request, res: Response) => {
+  app.delete("/api/menu/:id", requireAuth, async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
@@ -1286,9 +1306,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
       return res.status(404).json({ message: "Menu item not found" });
     }
-    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
-      return res.status(403).json({ message: "Only managers can delete menu items" });
-    }
+    if (denyUnlessCanManageMenu(actor, res, "Only managers can delete menu items")) return;
     await db.transaction(async (tx) => {
       await tx.delete(menuItems).where(eq(menuItems.id, id));
       await tx.insert(timelineEvents).values(timelineRow(
@@ -1299,14 +1317,12 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
 
   // ==================== INGREDIENTS ====================
-  app.post("/api/menu/:menuItemId/ingredients", async (req: Request, res: Response) => {
+  app.post("/api/menu/:menuItemId/ingredients", requireAuth, async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const menuItemId = routeParam(req, "menuItemId");
     const menu = await loadEstablishmentResource(actor, menuItems, menuItemId, "Menu item not found");
-    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
-      return res.status(403).json({ message: "Only managers can add ingredients" });
-    }
+    if (denyUnlessCanManageMenu(actor, res, "Only managers can add ingredients")) return;
 
     const data = createIngredientSchema.parse(req.body);
     if (!(await isLocalInventoryReference(data.inventoryItemId, menu.establishment))) {
@@ -1316,14 +1332,12 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.status(201).json(ingredient);
   });
   
-  app.patch("/api/ingredients/:id", async (req: Request, res: Response) => {
+  app.patch("/api/ingredients/:id", requireAuth, async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
     const resource = await loadIngredientResource(actor, id);
-    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
-      return res.status(403).json({ message: "Only managers can update ingredients" });
-    }
+    if (denyUnlessCanManageMenu(actor, res, "Only managers can update ingredients")) return;
 
     const updates = ingredientPatchSchema.parse(req.body);
     if (!(await isLocalInventoryReference(updates.inventoryItemId, resource.establishment))) {
@@ -1334,14 +1348,12 @@ export async function registerRoutes(app: Express): Promise<void> {
     res.json(ingredient);
   });
   
-  app.delete("/api/ingredients/:id", async (req: Request, res: Response) => {
+  app.delete("/api/ingredients/:id", requireAuth, async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
     await loadIngredientResource(actor, id);
-    if (!isSystemAdminUser(actor) && actor.role !== "manager") {
-      return res.status(403).json({ message: "Only managers can delete ingredients" });
-    }
+    if (denyUnlessCanManageMenu(actor, res, "Only managers can delete ingredients")) return;
     await storage.deleteIngredient(id);
     res.json({ message: "Ingredient deleted" });
   });
@@ -1376,9 +1388,9 @@ export async function registerRoutes(app: Express): Promise<void> {
 
   // ==================== ADMIN & DB STATUS ====================
   // Create user directly (Admin only)
-  app.post("/api/users/create", async (req: Request, res: Response) => {
-    if (!req.session.user || !isSystemAdminUser(req.session.user)) {
-      return res.status(403).json({ message: "Only system admin can create users directly" });
+  app.post("/api/users/create", requireSystemAdmin, async (req: Request, res: Response) => {
+    if (!req.session.user) {
+      return res.status(401).json({ message: "Not authenticated" });
     }
     
     const input = adminCreateUserSchema.parse(req.body);
@@ -1418,12 +1430,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
 
   // Admin Seed
-  app.post("/api/admin/seed", async (req: Request, res: Response) => {
-    const user = req.session.user;
-    if (!user || !isSystemAdminUser(user)) {
-      return res.status(403).json({ message: "Only system admins can trigger seeding" });
-    }
-    
+  app.post("/api/admin/seed", requireSystemAdmin, async (req: Request, res: Response) => {
     validateEmptyBody(req);
     try {
       const { bootstrapSystemAdmin } = await import('./bootstrap');
@@ -1436,12 +1443,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   });
 
   // DB Status
-  app.get("/api/admin/db-status", async (req: Request, res: Response) => {
-    const user = req.session.user;
-    if (!user || !isSystemAdminUser(user)) {
-      return res.status(403).json({ message: "Only system admins can check database status" });
-    }
-    
+  app.get("/api/admin/db-status", requireSystemAdmin, async (_req: Request, res: Response) => {
     try {
       const [inventoryRows, equipmentRows, userRows, checklistRows, taskRows, menuRows] = await Promise.all([
         db.select({ value: count() }).from(inventory),

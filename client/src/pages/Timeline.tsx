@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
+import { canManageUsers } from '@shared/access';
 import { useTimeline } from '@/lib/hooks';
 import { ListState, LoadMore } from '@/components/ListState';
 import { cn } from '@/lib/utils';
@@ -16,8 +17,7 @@ export default function Timeline() {
   const timeline = data?.pages.flat() ?? [];
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
 
-  // Only managers can see all details
-  const isManager = currentUser?.role === 'manager';
+  const canSeeRoleDetails = canManageUsers(currentUser ?? undefined);
 
   return (
     <Layout title="Timeline">
@@ -58,7 +58,7 @@ export default function Timeline() {
                      {timeStr}
                    </span>
                    <span className="text-sm font-bold text-white">{event.author}</span>
-                   {isManager && (
+                   {canSeeRoleDetails && (
                      // CORREGIDO: Cambiado event.role por event.authorRole
                      <span className="text-[10px] uppercase bg-white/10 px-1 rounded text-white/50">{event.authorRole}</span>
                    )}
@@ -84,7 +84,7 @@ export default function Timeline() {
                   )}
 
                   {/* CORREGIDO: Cambiado event.role por event.authorRole */}
-                  {event.comment && (isManager || event.authorRole === 'lead') && !event.photo && (
+                  {event.comment && (canSeeRoleDetails || event.authorRole === 'lead') && !event.photo && (
                     <div className="mt-2 pt-2 border-t border-white/5">
                       <p className="text-xs text-muted-foreground italic">"{event.comment}"</p>
                     </div>

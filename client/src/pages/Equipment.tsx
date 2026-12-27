@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useStore, type EquipmentStatus } from '@/lib/store';
+import { canEditOperations } from '@shared/access';
 import { useEquipment, useCreateEquipment, useUpdateEquipment, useDeleteEquipment } from '@/lib/hooks';
 import { ListState } from '@/components/ListState';
 import { cn } from '@/lib/utils';
@@ -45,7 +46,7 @@ export default function Equipment() {
   const [category, setCategory] = useState(""); 
   const [notes, setNotes] = useState("");
 
-  const canEdit = currentUser?.role === 'manager' || currentUser?.role === 'lead' || currentUser?.isSystemAdmin;
+  const canEdit = canEditOperations(currentUser ?? undefined);
 
   // --- LÓGICA DE AGRUPACIÓN ---
   const folders = useMemo(() => {
