@@ -175,15 +175,19 @@ export default function WeeklyTasks() {
   const handleToday = () => setSelectedDate(new Date());
 
   const toggleItem = (template: ChecklistItem) => {
+      if (createCheckMutation.isPending || deleteCheckMutation.isPending) return;
       const existingRecord = completionFor(checks, template.id);
+      const onError = (error: Error) => {
+        toast({ title: "Could not update task", description: error.message, variant: "destructive" });
+      };
 
       if (existingRecord) {
-          deleteCheckMutation.mutate(existingRecord.id);
+          deleteCheckMutation.mutate(existingRecord.id, { onError });
       } else {
           createCheckMutation.mutate({
               checklistItemId: template.id,
               date: dateKey,
-          });
+          }, { onError });
       }
   };
 
@@ -191,13 +195,16 @@ export default function WeeklyTasks() {
       if (!isAddingTask || !newTaskText.trim()) return;
 
       createChecklistMutation.mutate({
-          text: newTaskText,
+          text: newTaskText.trim(),
           listType: checklistTypes[isAddingTask.category],
+      }, {
+        onError: (error) => toast({ title: "Could not add task", description: error.message, variant: "destructive" }),
+        onSuccess: () => {
+          setIsAddingTask(null);
+          setNewTaskText("");
+          toast({ title: "Task Added", description: "Added to the checklist successfully." });
+        },
       });
-
-      setIsAddingTask(null);
-      setNewTaskText("");
-      toast({ title: "Task Added", description: "Added to the checklist successfully." });
   };
 
   const handleUpdateTemplate = () => {
@@ -205,20 +212,27 @@ export default function WeeklyTasks() {
 
       updateChecklistMutation.mutate({
           id: viewingTask.template.id,
-          updates: { text: editedText }
+          updates: { text: editedText.trim() }
+      }, {
+        onError: (error) => toast({ title: "Could not update task", description: error.message, variant: "destructive" }),
+        onSuccess: () => {
+          setIsEditingMode(false);
+          setViewingTask(null);
+          toast({ title: "Task Updated", description: "Checklist item updated." });
+        },
       });
-
-      setIsEditingMode(false);
-      setViewingTask(null);
-      toast({ title: "Task Updated", description: "Checklist item updated." });
   };
 
   const handleDeleteTemplate = () => {
       if (!viewingTask) return;
-      if (confirm("Are you sure you want to delete this task permanently from the list?")) {
-          deleteChecklistMutation.mutate(viewingTask.template.id);
-          setViewingTask(null);
-          toast({ title: "Task Deleted", description: "Removed from checklist." });
+      if (window.confirm("Are you sure you want to delete this task permanently from the list?")) {
+          deleteChecklistMutation.mutate(viewingTask.template.id, {
+            onError: (error) => toast({ title: "Could not delete task", description: error.message, variant: "destructive" }),
+            onSuccess: () => {
+              setViewingTask(null);
+              toast({ title: "Task Deleted", description: "Removed from checklist." });
+            },
+          });
       }
   };
 
@@ -338,11 +352,12 @@ export default function WeeklyTasks() {
                 {isEditingMode ? (
                     <div className="flex gap-2 w-full">
                         <Button variant="outline" onClick={() => setIsEditingMode(false)} className="flex-1 border-white/10 hover:bg-white/5 text-white">Cancel</Button>
-                        <Button onClick={handleUpdateTemplate} className="flex-1 bg-blue-500 text-white font-bold"><Save className="w-4 h-4 mr-2"/> Save</Button>
+                        <Button onClick={handleUpdateTemplate} disabled={updateChecklistMutation.isPending} className="flex-1 bg-blue-500 text-white font-bold"><Save className="w-4 h-4 mr-2"/> Save</Button>
                     </div>
                 ) : (
                     <>
                         <Button
+                            disabled={createCheckMutation.isPending || deleteCheckMutation.isPending}
                             onClick={() => {
                                 if (viewingTask) {
                                     toggleItem(viewingTask.template);
@@ -388,7 +403,7 @@ export default function WeeklyTasks() {
                 />
             </div>
             <DialogFooter>
-                <Button onClick={handleAddNewTemplate} className="w-full bg-flow-green text-black font-bold">
+                <Button onClick={handleAddNewTemplate} disabled={createChecklistMutation.isPending} className="w-full bg-flow-green text-black font-bold">
                     Add Task
                 </Button>
             </DialogFooter>

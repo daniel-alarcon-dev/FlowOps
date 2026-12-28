@@ -96,9 +96,22 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
   const [newItemUnit, setNewItemUnit] = useState("units");
   const [newItemCost, setNewItemCost] = useState("");
   const [newItemMinStock, setNewItemMinStock] = useState("");
+  const [folderBusy, setFolderBusy] = useState(false);
 
   const canEdit = canEditOperations(currentUser ?? undefined);
   const canDelete = canDeleteInventory(currentUser ?? undefined);
+
+  const openItemForm = (item: InventoryType | null) => {
+    setEditingItem(item);
+    setNewItemName(item?.name ?? "");
+    setNewItemIcon(item?.emoji ?? "📦");
+    setNewItemQty(item ? String(item.quantity) : "");
+    setNewItemUnit(item?.unit || "units");
+    setNewItemCost(item ? String(item.costPerUnit ?? 0) : "");
+    setNewItemMinStock(item ? String(item.minStock ?? 0) : "");
+    setImageError(false);
+    setIsAddingItem(true);
+  };
 
   // --- FILTRADO ---
   const itemsInCurrentPath = useMemo(() => {
@@ -110,7 +123,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       items = rawInventory.filter((i: InventoryType) => {
-        const inPath = currentPath ? i.category?.startsWith(currentPath) : true;
+        const inPath = !currentPath || i.category === currentPath || i.category?.startsWith(currentPath + '/');
         return inPath && i.name.toLowerCase().includes(query);
       });
     }
@@ -146,33 +159,62 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
   };
 
   const performRenameFolder = async () => {
-    if (!editingFolder || !folderNewName.trim() || folderNewName === editingFolder) {
+    const trimmedName = folderNewName.trim();
+    if (!editingFolder || !trimmedName || trimmedName === editingFolder) {
       setIsRenamingFolder(false); return;
     }
     const oldPath = currentPath ? `${currentPath}/${editingFolder}` : editingFolder;
-    const newPath = currentPath ? `${currentPath}/${folderNewName}` : folderNewName;
+    const newPath = currentPath ? `${currentPath}/${trimmedName}` : trimmedName;
     const items = rawInventory.filter((i: InventoryType) => i.category && (i.category === oldPath || i.category.startsWith(oldPath + '/')));
-    
-    for (const item of items) {
-      await updateMutation.mutateAsync({ id: item.id, updates: { category: item.category!.replace(oldPath, newPath) } });
+
+    setFolderBusy(true);
+    try {
+      for (const item of items) {
+        await updateMutation.mutateAsync({ id: item.id, updates: { category: item.category!.replace(oldPath, newPath) } });
+      }
+      setIsRenamingFolder(false);
+      setEditingFolder(null);
+      toast({ title: "Folder Renamed", description: `${items.length} items updated.` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Request failed";
+      toast({ title: "Could not rename folder", description: message, variant: "destructive" });
+    } finally {
+      setFolderBusy(false);
     }
-    setIsRenamingFolder(false);
-    setEditingFolder(null);
-    toast({ title: "Folder Renamed", description: `${items.length} items updated.` });
   };
 
   const performDeleteFolder = async () => {
     if (!deletingFolder) return;
     const path = currentPath ? `${currentPath}/${deletingFolder}` : deletingFolder;
     const items = rawInventory.filter((i: InventoryType) => i.category && (i.category === path || i.category.startsWith(path + '/')));
-    for (const item of items) await deleteMutation.mutateAsync(item.id);
-    setDeletingFolder(null);
-    toast({ title: "Folder Deleted", description: `${items.length} items deleted.` });
+    setFolderBusy(true);
+    try {
+      for (const item of items) await deleteMutation.mutateAsync(item.id);
+      setDeletingFolder(null);
+      toast({ title: "Folder Deleted", description: `${items.length} items deleted.` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Request failed";
+      toast({ title: "Could not delete folder", description: message, variant: "destructive" });
+    } finally {
+      setFolderBusy(false);
+    }
   };
 
   const handleSaveItem = () => {
-    if (!newItemName.trim()) return;
-    const newQty = parseFloat(newItemQty) || 0;
+    const itemName = newItemName.trim();
+    if (!itemName) return;
+    const parsedQty = parseFloat(newItemQty);
+    const parsedCost = parseFloat(newItemCost);
+    const parsedMinStock = parseFloat(newItemMinStock);
+    if (
+      (Number.isFinite(parsedQty) && parsedQty < 0)
+      || (Number.isFinite(parsedCost) && parsedCost < 0)
+      || (Number.isFinite(parsedMinStock) && parsedMinStock < 0)
+    ) {
+      toast({ title: "Quantity, cost, and minimum stock cannot be negative", variant: "destructive" });
+      return;
+    }
+    const newQty = Number.isFinite(parsedQty) ? parsedQty : 0;
     const unit = isUnit(newItemUnit) ? newItemUnit : undefined;
     if (!unit && newItemUnit !== editingItem?.unit) {
       toast({ title: "Select a valid unit", variant: "destructive" });
@@ -180,12 +222,12 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
     }
 
     const data = {
-      name: newItemName,
+      name: itemName,
       emoji: newItemIcon,
       quantity: newQty,
       unit,
-      costPerUnit: parseFloat(newItemCost) || 0,
-      minStock: parseFloat(newItemMinStock) || 0,
+      costPerUnit: Number.isFinite(parsedCost) ? parsedCost : 0,
+      minStock: Number.isFinite(parsedMinStock) ? parsedMinStock : 0,
     };
 
     const closeForm = () => {
@@ -197,32 +239,44 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
     };
 
     if (editingItem) {
+      const quantityChanged = newQty !== (editingItem.quantity ?? 0);
       const diff = newQty - (editingItem.quantity ?? 0);
-      updateMutation.mutate({ id: editingItem.id, updates: data }, {
+      updateMutation.mutate({
+        id: editingItem.id,
+        updates: quantityChanged ? data : {
+          name: data.name,
+          emoji: data.emoji,
+          unit: data.unit,
+          costPerUnit: data.costPerUnit,
+          minStock: data.minStock,
+        },
+      }, {
         onError,
         onSuccess: () => {
           if (diff > 0) toast({ title: "Restock Logged", description: `Added +${diff} to logs.` });
+          else toast({ title: "Item saved" });
           closeForm();
         },
       });
     } else {
       createMutation.mutate({ ...data, category: currentPath || undefined }, {
         onError,
-        onSuccess: () => closeForm(),
+        onSuccess: () => {
+          toast({ title: "Item saved" });
+          closeForm();
+        },
       });
     }
   };
 
   const handleCreateFolder = () => {
-    if (newFolderName.trim()) {
-      setCurrentPath(currentPath ? `${currentPath}/${newFolderName}` : newFolderName);
+    const folderName = newFolderName.trim();
+    if (folderName) {
+      setCurrentPath(currentPath ? `${currentPath}/${folderName}` : folderName);
       setIsAddingFolder(false);
       setNewFolderName("");
       setTimeout(() => {
-          setIsAddingItem(true);
-          setEditingItem(null);
-          setNewItemIcon("📦");
-          setNewItemName("");
+          openItemForm(null);
       }, 300);
     }
   };
@@ -281,7 +335,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
             </motion.button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="bg-[#1C1C1E] border-white/10 text-white">
-            <DropdownMenuItem onClick={() => { setIsAddingItem(true); setEditingItem(null); setNewItemName(""); setNewItemQty(""); setNewItemCost(""); setNewItemMinStock(""); setNewItemIcon("📦"); setImageError(false); }}>
+            <DropdownMenuItem onClick={() => { openItemForm(null); }}>
               <Package className="w-4 h-4 mr-2 text-flow-green"/> New Product
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setIsAddingFolder(true)}>
@@ -351,8 +405,14 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                     className="rounded-[20px] p-5 border border-white/5 bg-card shadow-sm relative group overflow-hidden mb-3"
                 >
                     <div className="absolute top-4 right-4 flex gap-2 z-10">
-                        {canEdit && <button type="button" aria-label={`Edit ${item.name}`} onClick={() => { setIsAddingItem(true); setEditingItem(item); setNewItemName(item.name); setNewItemIcon(item.emoji); setNewItemQty(String(item.quantity)); setNewItemUnit(item.unit || "units"); setNewItemCost(String(item.costPerUnit ?? 0)); setNewItemMinStock(String(item.minStock ?? 0)); setImageError(false); }} className="p-2 bg-black/20 hover:bg-white/10 rounded-lg text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4"/></button>}
-                        {canDelete && <button type="button" aria-label={`Delete ${item.name}`} onClick={() => deleteMutation.mutate(item.id)} className="p-2 bg-black/20 hover:bg-red-500/20 rounded-lg text-muted-foreground hover:text-red-500"><Trash2 className="w-4 h-4"/></button>}
+                        {canEdit && <button type="button" aria-label={`Edit ${item.name}`} onClick={() => { openItemForm(item); }} className="p-2 bg-black/20 hover:bg-white/10 rounded-lg text-muted-foreground hover:text-white"><Edit2 className="w-4 h-4"/></button>}
+                        {canDelete && <button type="button" aria-label={`Delete ${item.name}`} onClick={() => {
+                          if (!window.confirm(`Delete ${item.name}?`)) return;
+                          deleteMutation.mutate(item.id, {
+                            onError: (error) => toast({ title: "Could not delete item", description: error.message, variant: "destructive" }),
+                            onSuccess: () => toast({ title: "Item deleted" }),
+                          });
+                        }} className="p-2 bg-black/20 hover:bg-red-500/20 rounded-lg text-muted-foreground hover:text-red-500"><Trash2 className="w-4 h-4"/></button>}
                     </div>
 
                     <div className="flex items-center gap-4 mb-5">
@@ -421,10 +481,10 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
       <Dialog open={isAddingFolder} onOpenChange={setIsAddingFolder}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>New Folder</DialogTitle></DialogHeader><Input autoFocus value={newFolderName} onChange={e=>setNewFolderName(e.target.value)} placeholder="Folder Name" className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={handleCreateFolder} className="w-full bg-blue-500 text-black font-bold">Create</Button></DialogFooter></DialogContent></Dialog>
       
       {/* RENOMBRAR CARPETA */}
-      <Dialog open={isRenamingFolder} onOpenChange={setIsRenamingFolder}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>Rename Folder</DialogTitle></DialogHeader><Input autoFocus value={folderNewName} onChange={e=>setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={performRenameFolder} className="w-full bg-white text-black font-bold">Update</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={isRenamingFolder} onOpenChange={setIsRenamingFolder}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>Rename Folder</DialogTitle></DialogHeader><Input autoFocus value={folderNewName} onChange={e=>setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={performRenameFolder} disabled={folderBusy} className="w-full bg-white text-black font-bold">Update</Button></DialogFooter></DialogContent></Dialog>
 
       {/* BORRAR CARPETA */}
-      <Dialog open={!!deletingFolder} onOpenChange={() => setDeletingFolder(null)}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6 text-center"><DialogHeader><DialogTitle className="text-red-500">Delete Category?</DialogTitle></DialogHeader><p className="mb-4 text-sm text-muted-foreground">This will delete all items inside.</p><DialogFooter><Button onClick={performDeleteFolder} className="w-full bg-red-500 text-white font-bold">Delete All</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={!!deletingFolder} onOpenChange={() => setDeletingFolder(null)}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6 text-center"><DialogHeader><DialogTitle className="text-red-500">Delete Category?</DialogTitle></DialogHeader><p className="mb-4 text-sm text-muted-foreground">This will delete all items inside.</p><DialogFooter><Button onClick={performDeleteFolder} disabled={folderBusy} className="w-full bg-red-500 text-white font-bold">Delete All</Button></DialogFooter></DialogContent></Dialog>
 
       {/* CREAR / EDITAR ITEM */}
       <Dialog open={isAddingItem} onOpenChange={setIsAddingItem}>

@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { 
   format, addWeeks, subWeeks, startOfWeek, endOfWeek, 
-  eachDayOfInterval, isSameDay, isToday, parseISO
+  eachDayOfInterval, isSameDay, isSameWeek, isToday, parseISO
 } from 'date-fns';
 
 const TASK_PHOTO_MAX_SIDE = 1280;
@@ -118,28 +118,41 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
   };
 
   // --- HANDLERS ---
+  const closeAddTaskDialog = () => {
+    setIsAddingTask(null);
+    setNewTaskText("");
+    setNewTaskAssignee("Team");
+    setNewTaskCategory("General");
+  };
+
   const handleAddTask = () => {
-    if (newTaskText && isAddingTask) {
+    const text = newTaskText.trim();
+    if (text && isAddingTask) {
       const dateTag = format(isAddingTask.date, 'yyyy-MM-dd');
       const noteTag = `DATE:${dateTag}|CAT:${newTaskCategory}`; // Guardamos la categoría (Event/Task)
       
       createTaskMutation.mutate({
-        text: newTaskText,
-        assignedTo: newTaskAssignee,
+        text,
+        assignedTo: newTaskCategory === "Event" ? "Team" : newTaskAssignee,
         notes: noteTag, 
         completed: false
+      }, {
+        onError: (error) => toast({ title: "Could not save task", description: error.message, variant: "destructive" }),
+        onSuccess: () => {
+          closeAddTaskDialog();
+          toast({ title: "Task saved" });
+        },
       });
-      
-      setNewTaskText("");
-      setNewTaskAssignee("Team");
-      setNewTaskCategory("General");
-      setIsAddingTask(null);
     }
   };
 
   const handleDeleteTask = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    deleteTaskMutation.mutate(id);
+    if (!window.confirm("Delete this task?")) return;
+    deleteTaskMutation.mutate(id, {
+      onError: (error) => toast({ title: "Could not delete task", description: error.message, variant: "destructive" }),
+      onSuccess: () => toast({ title: "Task deleted" }),
+    });
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -184,7 +197,17 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
         </Button>
         
         <div className="text-center">
-            <p className="text-[10px] uppercase font-bold text-flow-green tracking-widest mb-1">Current Week</p>
+            {isSameWeek(currentDate, new Date(), { weekStartsOn: 1 }) ? (
+              <p className="text-[10px] uppercase font-bold text-flow-green tracking-widest mb-1">Current Week</p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCurrentDate(new Date())}
+                className="text-[10px] uppercase font-bold text-flow-green tracking-widest mb-1"
+              >
+                Back to this week
+              </button>
+            )}
             <h2 className="text-lg font-bold text-white">
                 {format(weekStart, 'MMM d')} - {format(weekEnd, 'MMM d')}
             </h2>
@@ -359,7 +382,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
       </Dialog>
 
       {/* MODAL: AÑADIR TAREA / EVENTO */}
-      <Dialog open={!!isAddingTask} onOpenChange={() => { setIsAddingTask(null); setNewTaskAssignee("Team"); }}>
+      <Dialog open={!!isAddingTask} onOpenChange={(open) => { if (!open) closeAddTaskDialog(); }}>
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Add to {isAddingTask && format(isAddingTask.date, 'EEEE')}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
@@ -397,7 +420,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                 </div>
             )}
           </div>
-          <DialogFooter><Button onClick={handleAddTask} className="w-full bg-flow-green text-black font-bold">Save</Button></DialogFooter>
+          <DialogFooter><Button onClick={handleAddTask} disabled={!newTaskText.trim() || createTaskMutation.isPending} className="w-full bg-flow-green text-black font-bold">Save</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

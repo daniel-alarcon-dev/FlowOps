@@ -12,9 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Employees() {
   const { currentUser } = useStore();
+  const { toast } = useToast();
   const approvalRoles = assignableRoles(currentUser ?? undefined);
   const canApprove = approvalRoles.length > 0;
   const canAssignRole = canEditUserRoles(currentUser ?? undefined);
@@ -91,7 +93,7 @@ export default function Employees() {
   };
 
   const handleCreateUser = () => {
-    if (newUserName && newUserUsername && newUserEmail && newUserPassword && newUserRole && newUserEstablishment) {
+    if (newUserName && newUserUsername && newUserEmail && newUserPassword.length >= 8 && newUserRole && newUserEstablishment) {
       createUserMutation.mutate({
         name: newUserName,
         username: newUserUsername,
@@ -226,7 +228,14 @@ export default function Employees() {
 
                 <div className="flex gap-3">
                   <Button 
-                    onClick={() => rejectMutation.mutate(user.id)}
+                    onClick={() => {
+                      if (!window.confirm(`Reject ${user.name}?`)) return;
+                      rejectMutation.mutate(user.id, {
+                        onError: (error) => toast({ title: "Could not reject user", description: error.message, variant: "destructive" }),
+                        onSuccess: () => toast({ title: "User rejected" }),
+                      });
+                    }}
+                    disabled={rejectMutation.isPending}
                     variant="outline" 
                     className="flex-1 border-flow-red/30 text-flow-red hover:bg-flow-red/10 hover:text-flow-red h-10 rounded-xl"
                     data-testid={`button-reject-${user.id}`}
@@ -350,6 +359,7 @@ export default function Employees() {
             <div>
               <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Email</label>
               <Input 
+                type="email"
                 value={newUserEmail} 
                 onChange={(e) => setNewUserEmail(e.target.value)} 
                 className="bg-black/20 border-white/10" 
@@ -368,6 +378,9 @@ export default function Employees() {
                 placeholder="••••••••"
                 data-testid="input-new-user-password"
               />
+              {newUserPassword.length > 0 && newUserPassword.length < 8 && (
+                <p className="text-xs text-flow-red mt-1">At least 8 characters</p>
+              )}
             </div>
 
             <div>
@@ -379,6 +392,7 @@ export default function Employees() {
                 <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
                   <SelectItem value="employee">Employee</SelectItem>
                   <SelectItem value="lead">Lead</SelectItem>
+                  <SelectItem value="supervisor">Supervisor</SelectItem>
                   <SelectItem value="manager">Manager</SelectItem>
                 </SelectContent>
               </Select>
@@ -400,7 +414,7 @@ export default function Employees() {
           <DialogFooter>
             <Button 
               onClick={handleCreateUser} 
-              disabled={!newUserName || !newUserUsername || !newUserEmail || !newUserPassword || !newUserRole || !newUserEstablishment || createUserMutation.isPending}
+              disabled={!newUserName || !newUserUsername || !newUserEmail || newUserPassword.length < 8 || !newUserRole || !newUserEstablishment || createUserMutation.isPending}
               className="w-full bg-flow-green text-black font-bold hover:bg-flow-green/90 h-12 rounded-xl disabled:opacity-50"
               data-testid="button-create-user-submit"
             >
@@ -451,6 +465,7 @@ export default function Employees() {
               </div>
 
               <div className="space-y-3 mb-6">
+                {selectedUser.email && (
                 <div className="flex items-center gap-3 p-3 bg-white/5 rounded-xl">
                   <Mail className="w-5 h-5 text-muted-foreground" />
                   <div>
@@ -458,6 +473,7 @@ export default function Employees() {
                     <p className="text-white">{selectedUser.email}</p>
                   </div>
                 </div>
+                )}
                 <div className="flex items-center gap-3 p-3 bg-white/5 rounded-xl">
                   <Building className="w-5 h-5 text-muted-foreground" />
                   <div>
@@ -520,11 +536,17 @@ export default function Employees() {
             <AlertDialogAction 
               onClick={() => {
                 if (selectedUser) {
-                  removeMutation.mutate(selectedUser.id);
-                  setSelectedUser(null);
-                  setShowDeleteConfirm(false);
+                  removeMutation.mutate(selectedUser.id, {
+                    onError: (error) => toast({ title: "Could not delete user", description: error.message, variant: "destructive" }),
+                    onSuccess: () => {
+                      setSelectedUser(null);
+                      setShowDeleteConfirm(false);
+                      toast({ title: "User deleted" });
+                    },
+                  });
                 }
               }}
+              disabled={removeMutation.isPending}
               className="bg-flow-red text-white hover:bg-flow-red/90 border-0"
               data-testid="button-confirm-delete"
             >
