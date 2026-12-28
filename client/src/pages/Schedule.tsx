@@ -291,7 +291,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                         size="icon" 
                         variant="ghost"
                         onClick={() => { setIsAddingTask({date: day, category: 'General'}); }} 
-                        className="h-8 w-8 rounded-full bg-white/5 hover:bg-white/20 text-muted-foreground hover:text-white"
+                        className="h-10 w-10 rounded-full bg-white/5 hover:bg-white/20 text-muted-foreground hover:text-white"
                       >
                           <Plus className="w-4 h-4" />
                       </Button>
@@ -308,7 +308,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-0 overflow-hidden max-h-[85vh] flex flex-col">
             
             <div className="p-6 pb-4 border-b border-white/5 bg-black/20">
-                <div className="flex justify-between items-center mb-4">
+                <div className="flex justify-between items-center mb-4 pr-8">
                     <div>
                         <h3 className="text-xl font-bold text-white">{viewingDay && format(viewingDay, 'EEEE, MMM do')}</h3>
                         <p className="text-xs text-muted-foreground">Events & Tasks</p>
@@ -344,7 +344,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                                 </div>
 
                                 <div className="flex-1 min-w-0">
-                                    <span className={cn("text-sm font-medium block truncate", t.completed && !isEvent && "line-through text-muted-foreground")}>{t.text}</span>
+                                    <span className={cn("text-sm font-medium block line-clamp-2 break-words", t.completed && !isEvent && "line-through text-muted-foreground")}>{t.text}</span>
                                     {t.assignedTo && t.assignedTo !== 'Team' && (
                                         <div className="flex items-center gap-1 mt-0.5">
                                             <User className="w-3 h-3 text-muted-foreground" />
@@ -362,14 +362,14 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                                         onClick={() => {
                                             if (!t.completed) setVerifyingTask({ id: t.id, type: 'task' });
                                         }}
-                                        className={cn("h-8 w-8 rounded-full", t.completed ? "text-flow-green bg-flow-green/10" : "text-muted-foreground hover:bg-white/10 hover:text-white")}
+                                        className={cn("h-10 w-10 rounded-full", t.completed ? "text-flow-green bg-flow-green/10" : "text-muted-foreground hover:bg-white/10 hover:text-white")}
                                     >
                                         {t.completed ? <Check className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
                                     </Button>
                                 )}
 
                                 {canEdit && (
-                                    <Button type="button" aria-label={`Delete ${t.text}`} size="icon" variant="ghost" onClick={(e) => handleDeleteTask(t.id, e)} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-full">
+                                    <Button type="button" aria-label={`Delete ${t.text}`} size="icon" variant="ghost" onClick={(e) => handleDeleteTask(t.id, e)} className="h-10 w-10 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-full">
                                         <Trash2 className="w-4 h-4" />
                                     </Button>
                                 )}

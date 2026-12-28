@@ -222,14 +222,14 @@ export default function Equipment() {
               const alertCount = getFolderAlerts(folderName);
               const itemCount = equipmentList.filter((i: EquipmentType) => (i.location || "General") === folderName).length;
               return (
-                <motion.div key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} className="aspect-square bg-card hover:bg-white/5 rounded-3xl p-4 border border-white/4 flex flex-col items-center justify-center gap-3 relative group shadow-lg">
+                <motion.div key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} className={cn("min-h-44 bg-card hover:bg-white/5 rounded-3xl p-4 border border-white/4 flex flex-col items-center justify-center gap-3 relative group shadow-lg", canEdit && "pt-14")}>
                     {canEdit && (
                         <div className="absolute top-2 right-2 flex gap-1 z-10">
-                             <button type="button" aria-label={`Rename area ${folderName}`} onClick={() => { setEditingFolder(folderName); setFolderNewName(folderName); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
-                             <button type="button" aria-label={`Delete area ${folderName}`} onClick={() => setDeletingFolder(folderName)} className="p-1.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-3 h-3"/></button>
+                             <button type="button" aria-label={`Rename area ${folderName}`} onClick={() => { setEditingFolder(folderName); setFolderNewName(folderName); setIsRenamingFolder(true); }} className="p-2.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-4 h-4"/></button>
+                             <button type="button" aria-label={`Delete area ${folderName}`} onClick={() => setDeletingFolder(folderName)} className="p-2.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-4 h-4"/></button>
                         </div>
                     )}
-                    {alertCount > 0 && <div className="absolute top-3 right-3 bg-flow-red text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 shadow-lg animate-pulse z-10"><Wrench className="w-3 h-3" /> {alertCount}</div>}
+                    {alertCount > 0 && <div className="absolute top-3 left-3 bg-flow-red text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 shadow-lg animate-pulse z-10"><Wrench className="w-3 h-3" /> {alertCount}</div>}
                     <button type="button" onClick={() => setCurrentFolder(folderName)} className="flex flex-col items-center justify-center gap-3 w-full h-full">
                     <div className="w-14 h-14 rounded-full bg-yellow-500/10 text-yellow-400 flex items-center justify-center mb-1"><Folder className="w-7 h-7" /></div>
                     <div className="text-center"><span className="font-bold text-white text-sm block leading-tight mb-1">{folderName}</span><span className="text-[10px] text-muted-foreground font-medium bg-white/5 px-2 py-1 rounded-full">{itemCount} Items</span></div>
@@ -268,7 +268,7 @@ export default function Equipment() {
                         </div>
                         
                         <div className="flex-1 min-w-0 pt-0.5">
-                            <h3 className="font-bold text-white text-base truncate pr-16">{item.name}</h3>
+                            <h3 className="font-bold text-white text-base line-clamp-2 break-words">{item.name}</h3>
                             {item.notes && <p className="text-xs text-muted-foreground mt-1 line-clamp-2 italic">"{item.notes}"</p>}
                         </div>
 
@@ -282,7 +282,7 @@ export default function Equipment() {
 
                     <div className="grid grid-cols-3 gap-2 bg-black/20 p-1.5 rounded-xl">
                         {([
-                            { id: 'Working', label: 'Operational', color: 'bg-green-500 text-black', icon: CheckCircle2 },
+                            { id: 'Working', label: 'Working', color: 'bg-green-500 text-black', icon: CheckCircle2 },
                             { id: 'Attention', label: 'Maint.', color: 'bg-orange-500 text-black', icon: Wrench },
                             { id: 'Broken', label: 'Broken', color: 'bg-red-500 text-white', icon: AlertTriangle }
                         ] as const).map((opt) => (
@@ -292,7 +292,7 @@ export default function Equipment() {
                                 aria-label={`Set ${item.name} to ${opt.label}`}
                                 onClick={() => handleStatusChange(item.id, opt.id)}
                                 className={cn(
-                                    "py-2 rounded-lg text-[10px] font-bold uppercase transition-all flex items-center justify-center gap-1.5",
+                                    "min-h-11 py-2 rounded-lg text-[10px] font-bold uppercase transition-all flex items-center justify-center gap-1.5",
                                     item.status === opt.id 
                                         ? opt.color 
                                         : "text-muted-foreground hover:bg-white/5"

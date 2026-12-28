@@ -83,7 +83,7 @@ export default function Chat() {
 
   return (
     <Layout title="Team Chat" showBack>
-      <div className="flex flex-col h-[calc(100dvh-180px)] relative">
+      <div className="flex flex-col h-[calc(100dvh-167px-max(env(safe-area-inset-top),20px)-max(env(safe-area-inset-bottom),20px))] min-h-80 relative">
         <ScrollArea className="flex-1 pr-4 -mr-4 pb-2">
           <LoadMore
             hidden={!chatQuery.hasNextPage}

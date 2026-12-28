@@ -383,11 +383,11 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
             {visibleFolders.length > 0 && (
             <div className="grid grid-cols-2 gap-3 mb-6">
                 {visibleFolders.map((folder) => (
-                <div key={folder} className="bg-card hover:bg-white/5 rounded-[20px] p-4 border border-white/4 flex flex-col items-center gap-3 relative group">
+                <div key={folder} className={cn("bg-card hover:bg-white/5 rounded-[20px] p-4 border border-white/4 flex flex-col items-center gap-3 relative group", canEdit && "pt-14")}>
                     {canEdit && (
                         <div className="absolute top-2 right-2 flex gap-1 z-10">
-                            <button type="button" aria-label={`Rename folder ${folder}`} onClick={() => { setEditingFolder(folder); setFolderNewName(folder); setIsRenamingFolder(true); }} className="p-1.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-3 h-3"/></button>
-                            {canDelete && <button type="button" aria-label={`Delete folder ${folder}`} onClick={() => setDeletingFolder(folder)} className="p-1.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-3 h-3"/></button>}
+                            <button type="button" aria-label={`Rename folder ${folder}`} onClick={() => { setEditingFolder(folder); setFolderNewName(folder); setIsRenamingFolder(true); }} className="p-2.5 bg-black/40 rounded-md text-white/70 hover:text-white"><Edit2 className="w-4 h-4"/></button>
+                            {canDelete && <button type="button" aria-label={`Delete folder ${folder}`} onClick={() => setDeletingFolder(folder)} className="p-2.5 bg-black/40 hover:bg-red-500/80 rounded-md text-white/70 hover:text-white"><Trash2 className="w-4 h-4"/></button>}
                         </div>
                     )}
                     <button type="button" onClick={() => handleEnterFolder(folder)} className="flex flex-col items-center gap-3 w-full">
@@ -421,9 +421,9 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                     </div>
                     
                     <div className="min-w-0">
-                        <h3 className="font-bold text-[19px] text-white truncate max-w-[150px]">{item.name}</h3>
+                        <h3 className="font-bold text-[19px] text-white line-clamp-2 break-words">{item.name}</h3>
                         {searchQuery && item.category && <span className="text-[10px] text-muted-foreground block">in {item.category}</span>}
-                        <div className="flex gap-2 mt-2">
+                        <div className="flex flex-wrap gap-2 mt-2">
                         <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-white font-bold border border-white/5">📊 {formatQuantity(item.quantity)} {item.unit}</span>
                         <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-white/80 font-bold border border-white/5">Min {item.minStock ?? 0}</span>
                         {(item.costPerUnit || 0) > 0 && <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-flow-green font-bold border border-white/5">💰 {formatMoney(item.costPerUnit)}</span>}
@@ -462,7 +462,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
           <div className="space-y-3">
             <Input autoFocus type="number" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} placeholder="Quantity wasted" className="bg-black/20 border-white/10" />
             <select
-              className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-white"
+              className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-base md:text-sm text-white"
               value={wasteReason}
               onChange={(e) => setWasteReason(e.target.value as WasteReason)}
             >
@@ -523,7 +523,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                     value={newItemIcon} 
                     onChange={(e) => { setNewItemIcon(e.target.value); setImageError(false); }} 
                     placeholder="🍔 or https://..." 
-                    className="bg-black/20 border-white/10 text-center font-mono text-sm"
+                    className="bg-black/20 border-white/10 text-center font-mono text-base md:text-sm"
                 />
                 <p className="text-[10px] text-muted-foreground mt-1 text-center">
                     Paste an image address (URL) to show a photo instead of an emoji.
@@ -541,7 +541,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                 <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Unit</label>
                 <div className="relative">
                     <select 
-                        className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-white/20 appearance-none cursor-pointer" 
+                        className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-base md:text-sm text-white focus:outline-none focus:ring-2 focus:ring-white/20 appearance-none cursor-pointer"
                         value={newItemUnit} 
                         onChange={(e) => setNewItemUnit(e.target.value)}
                     >
