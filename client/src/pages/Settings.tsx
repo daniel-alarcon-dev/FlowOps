@@ -129,7 +129,9 @@ export default function Settings() {
                 </span>
             </div>
             
-             {isUploading && <p className="text-xs text-muted-foreground mt-2 animate-pulse">Uploading...</p>}
+             {isUploading
+               ? <p className="text-xs text-muted-foreground mt-2 animate-pulse">Uploading...</p>
+               : <p className="text-xs text-muted-foreground mt-2">Tap the photo to change it</p>}
         </div>
 
         {/* 2. DATOS DE LA CUENTA */}

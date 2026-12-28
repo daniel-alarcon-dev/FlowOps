@@ -162,7 +162,7 @@ export default function Login() {
               </div>
 
               {error && (
-                <div className="flex items-center gap-2 text-flow-red text-xs bg-flow-red/10 p-3 rounded-lg border border-flow-red/20 font-medium">
+                <div role="alert" className="flex items-center gap-2 text-flow-red text-xs bg-flow-red/10 p-3 rounded-lg border border-flow-red/20 font-medium">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   {error}
                 </div>
@@ -232,7 +232,7 @@ export default function Login() {
                   </div>
 
                   {error && (
-                    <div className="text-flow-red text-xs p-2 text-center font-bold">
+                    <div role="alert" className="text-flow-red text-xs p-2 text-center font-bold">
                       {error}
                     </div>
                   )}

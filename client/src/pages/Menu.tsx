@@ -348,8 +348,8 @@ export default function Menu() {
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Add New Dish</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Dish Name</label><Input value={newDishName} onChange={(e) => setNewDishName(e.target.value)} placeholder="e.g. Spicy Chicken" className="bg-black/20 border-white/10" /></div>
-            <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Category (Folder)</label><Input value={newDishCategory} onChange={(e) => setNewDishCategory(e.target.value)} placeholder="e.g. Burgers" className="bg-black/20 border-white/10" /></div>
+            <div><label htmlFor="menu-dish-name" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Dish Name</label><Input id="menu-dish-name" value={newDishName} onChange={(e) => setNewDishName(e.target.value)} placeholder="e.g. Spicy Chicken" className="bg-black/20 border-white/10" /></div>
+            <div><label htmlFor="menu-dish-category" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Category (Folder)</label><Input id="menu-dish-category" value={newDishCategory} onChange={(e) => setNewDishCategory(e.target.value)} placeholder="e.g. Burgers" className="bg-black/20 border-white/10" /></div>
           </div>
           <DialogFooter><Button onClick={handleAddDish} disabled={!newDishName.trim() || !newDishCategory.trim() || createMenuItemMutation.isPending} className="w-full bg-flow-green text-black font-bold">Save Dish</Button></DialogFooter>
         </DialogContent>
@@ -359,8 +359,8 @@ export default function Menu() {
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Edit Dish</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Dish Name</label><Input value={editDishName} onChange={(e) => setEditDishName(e.target.value)} className="bg-black/20 border-white/10" /></div>
-            <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Category (Folder)</label><Input value={editDishCategory} onChange={(e) => setEditDishCategory(e.target.value)} className="bg-black/20 border-white/10" /></div>
+            <div><label htmlFor="menu-edit-dish-name" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Dish Name</label><Input id="menu-edit-dish-name" value={editDishName} onChange={(e) => setEditDishName(e.target.value)} className="bg-black/20 border-white/10" /></div>
+            <div><label htmlFor="menu-edit-dish-category" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Category (Folder)</label><Input id="menu-edit-dish-category" value={editDishCategory} onChange={(e) => setEditDishCategory(e.target.value)} className="bg-black/20 border-white/10" /></div>
           </div>
           <DialogFooter><Button onClick={handleEditDish} disabled={!editDishName.trim() || !editDishCategory.trim() || updateMenuItemMutation.isPending} className="w-full bg-flow-green text-black font-bold">Update Dish</Button></DialogFooter>
         </DialogContent>
@@ -370,7 +370,10 @@ export default function Menu() {
       <Dialog open={isRenamingFolder} onOpenChange={setIsRenamingFolder}>
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Rename Category</DialogTitle></DialogHeader>
-          <div className="py-4"><Input autoFocus value={folderNewName} onChange={(e) => setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/></div>
+          <div className="py-4">
+            <label htmlFor="menu-rename-category" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Category name</label>
+            <Input id="menu-rename-category" autoFocus value={folderNewName} onChange={(e) => setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/>
+          </div>
           <DialogFooter><Button onClick={performRenameFolder} disabled={folderBusy} className="w-full bg-white text-black font-bold">Update Name</Button></DialogFooter>
         </DialogContent>
       </Dialog>
@@ -389,8 +392,8 @@ export default function Menu() {
           <DialogHeader><DialogTitle>{editingIngredient ? 'Edit Ingredient' : 'Add Ingredient'}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Select from Inventory</label>
-              <select className="w-full h-10 rounded-md border border-white/10 bg-black/20 px-3 py-2 text-base md:text-sm text-white focus:outline-none focus:ring-2 focus:ring-ring"
+              <label htmlFor="menu-ingredient-inventory" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Select from Inventory</label>
+              <select id="menu-ingredient-inventory" className="w-full h-10 rounded-md border border-white/10 bg-black/20 px-3 py-2 text-base md:text-sm text-white focus:outline-none focus:ring-2 focus:ring-ring"
                 onChange={(e) => {
                   const item: Inventory | undefined = inventory.find((entry: Inventory) => entry.id === e.target.value);
                   setSelectedInventoryId(item?.id ?? null);
@@ -404,13 +407,16 @@ export default function Menu() {
                 <option value="">-- Select or type below --</option>
                 {inventory.map((item: Inventory) => <option key={item.id} value={item.id}>{item.emoji} {item.name}</option>)}
               </select>
-              <div className="mt-2"><Input value={ingName} onChange={(e) => setIngName(e.target.value)} placeholder="Or type manually..." className="bg-black/20 border-white/10 h-10 text-base md:text-sm" /></div>
+              <div className="mt-2">
+                <label htmlFor="menu-ingredient-name" className="sr-only">Ingredient name</label>
+                <Input id="menu-ingredient-name" value={ingName} onChange={(e) => setIngName(e.target.value)} placeholder="Or type manually..." className="bg-black/20 border-white/10 h-10 text-base md:text-sm" />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-               <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Quantity</label><Input type="number" value={ingQty} onChange={(e) => setIngQty(e.target.value)} className="bg-black/20 border-white/10"/></div>
-               <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Unit</label>
+               <div><label htmlFor="menu-ingredient-qty" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Quantity</label><Input id="menu-ingredient-qty" type="number" value={ingQty} onChange={(e) => setIngQty(e.target.value)} className="bg-black/20 border-white/10"/></div>
+               <div><label htmlFor="menu-ingredient-unit" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Unit</label>
                 <Select value={ingUnit} onValueChange={setIngUnit}>
-                  <SelectTrigger className="bg-black/20 border-white/10"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="menu-ingredient-unit" className="bg-black/20 border-white/10"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
                     {ingUnit && !isUnit(ingUnit) && <SelectItem value={ingUnit}>{ingUnit}</SelectItem>}
                     {UNITS.map((unit) => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}
@@ -418,7 +424,7 @@ export default function Menu() {
                 </Select>
                </div>
             </div>
-            <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Notes</label><Textarea value={ingNotes} onChange={(e) => setIngNotes(e.target.value)} className="bg-black/20 border-white/10 h-20 resize-none" /></div>
+            <div><label htmlFor="menu-ingredient-notes" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Notes</label><Textarea id="menu-ingredient-notes" value={ingNotes} onChange={(e) => setIngNotes(e.target.value)} className="bg-black/20 border-white/10 h-20 resize-none" /></div>
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
              {editingIngredient && <Button variant="ghost" onClick={handleDeleteIngredient} disabled={deleteIngredientMutation.isPending} className="text-flow-red hover:bg-flow-red/10"><Trash2 className="w-4 h-4 mr-2" />Delete</Button>}

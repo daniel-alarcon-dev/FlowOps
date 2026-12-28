@@ -274,7 +274,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                               <span className="text-white font-bold">{completedCount}/{totalCount}</span> Tasks Done
                           </p>
                       ) : (
-                          <p className="text-xs text-muted-foreground/50 italic">No tasks scheduled</p>
+                          <p className="text-xs text-muted-foreground italic">No tasks scheduled</p>
                       )}
                   </div>
               </button>
@@ -310,7 +310,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
             <div className="p-6 pb-4 border-b border-white/5 bg-black/20">
                 <div className="flex justify-between items-center mb-4 pr-8">
                     <div>
-                        <h3 className="text-xl font-bold text-white">{viewingDay && format(viewingDay, 'EEEE, MMM do')}</h3>
+                        <DialogTitle className="text-xl font-bold text-white">{viewingDay && format(viewingDay, 'EEEE, MMM do')}</DialogTitle>
                         <p className="text-xs text-muted-foreground">Events & Tasks</p>
                     </div>
                     {canEdit && (
@@ -387,9 +387,9 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
           <DialogHeader><DialogTitle>Add to {isAddingTask && format(isAddingTask.date, 'EEEE')}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
             <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Type</label>
+                <label htmlFor="schedule-task-type" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Type</label>
                 <Select value={newTaskCategory} onValueChange={setNewTaskCategory}>
-                    <SelectTrigger className="bg-black/20 border-white/10"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="schedule-task-type" className="bg-black/20 border-white/10"><SelectValue /></SelectTrigger>
                     <SelectContent className="bg-[#1C1C1E] border-white/10 text-white z-100">
                         <SelectItem value="General">Regular Task 📋</SelectItem>
                         <SelectItem value="Event">Event / Note 🎉</SelectItem>
@@ -399,15 +399,15 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
             </div>
 
             <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Description</label>
-                <Input autoFocus value={newTaskText} onChange={(e) => setNewTaskText(e.target.value)} placeholder={newTaskCategory === 'Event' ? "e.g. Health Inspection" : "Task name..."} className="bg-black/20 border-white/10" />
+                <label htmlFor="schedule-task-description" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Description</label>
+                <Input id="schedule-task-description" autoFocus value={newTaskText} onChange={(e) => setNewTaskText(e.target.value)} placeholder={newTaskCategory === 'Event' ? "e.g. Health Inspection" : "Task name..."} className="bg-black/20 border-white/10" />
             </div>
             
             {newTaskCategory !== 'Event' && (
                 <div>
-                    <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Assignee</label>
+                    <label htmlFor="schedule-task-assignee" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Assignee</label>
                     <Select value={newTaskAssignee} onValueChange={setNewTaskAssignee}>
-                        <SelectTrigger className="bg-black/20 border-white/10">
+                        <SelectTrigger id="schedule-task-assignee" className="bg-black/20 border-white/10">
                             <SelectValue placeholder="Select..." />
                         </SelectTrigger>
                         <SelectContent className="bg-[#1C1C1E] border-white/10 text-white z-100">

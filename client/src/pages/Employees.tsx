@@ -335,8 +335,9 @@ export default function Employees() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Full Name</label>
+              <label htmlFor="new-user-name" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Full Name</label>
               <Input 
+                id="new-user-name"
                 value={newUserName} 
                 onChange={(e) => setNewUserName(e.target.value)} 
                 className="bg-black/20 border-white/10" 
@@ -346,8 +347,9 @@ export default function Employees() {
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Username</label>
+              <label htmlFor="new-user-username" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Username</label>
               <Input 
+                id="new-user-username"
                 value={newUserUsername} 
                 onChange={(e) => setNewUserUsername(e.target.value)} 
                 className="bg-black/20 border-white/10" 
@@ -357,8 +359,9 @@ export default function Employees() {
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Email</label>
+              <label htmlFor="new-user-email" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Email</label>
               <Input 
+                id="new-user-email"
                 type="email"
                 value={newUserEmail} 
                 onChange={(e) => setNewUserEmail(e.target.value)} 
@@ -369,8 +372,9 @@ export default function Employees() {
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Password</label>
+              <label htmlFor="new-user-password" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Password</label>
               <Input 
+                id="new-user-password"
                 type="password"
                 value={newUserPassword} 
                 onChange={(e) => setNewUserPassword(e.target.value)} 
@@ -384,9 +388,9 @@ export default function Employees() {
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Role</label>
+              <label htmlFor="new-user-role" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Role</label>
               <Select value={newUserRole} onValueChange={(val: UserRole) => setNewUserRole(val)}>
-                <SelectTrigger className="bg-black/20 border-white/10" data-testid="select-new-user-role">
+                <SelectTrigger id="new-user-role" className="bg-black/20 border-white/10" data-testid="select-new-user-role">
                   <SelectValue placeholder="Select role..." />
                 </SelectTrigger>
                 <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
@@ -399,9 +403,9 @@ export default function Employees() {
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Establishment</label>
+              <label htmlFor="new-user-establishment" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Establishment</label>
               <Select value={newUserEstablishment} onValueChange={(value: Establishment) => setNewUserEstablishment(value)}>
-                <SelectTrigger className="bg-black/20 border-white/10" data-testid="select-new-user-establishment">
+                <SelectTrigger id="new-user-establishment" className="bg-black/20 border-white/10" data-testid="select-new-user-establishment">
                   <SelectValue placeholder="Select establishment..." />
                 </SelectTrigger>
                 <SelectContent className="bg-[#1C1C1E] border-white/10 text-white">
