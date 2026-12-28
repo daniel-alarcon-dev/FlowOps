@@ -241,7 +241,7 @@ export default function WeeklyTasks() {
     : false;
 
   return (
-    <Layout title="Daily Operations" showBack={true}>
+    <Layout title="Daily Tasks" showBack={true}>
 
       <div className="mb-6 flex flex-col gap-4">
         <div className="flex items-center justify-between bg-card p-2 rounded-2xl border border-white/5">
@@ -325,7 +325,9 @@ export default function WeeklyTasks() {
             <div className="py-6">
                 {isEditingMode ? (
                     <div className="space-y-3">
+                        <label htmlFor="weekly-task-edit" className="sr-only">Task description</label>
                         <Input
+                            id="weekly-task-edit"
                             autoFocus
                             value={editedText}
                             onChange={(e) => setEditedText(e.target.value)}
@@ -393,8 +395,9 @@ export default function WeeklyTasks() {
                 <DialogTitle>Add to {isAddingTask?.category}</DialogTitle>
             </DialogHeader>
             <div className="py-4">
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Task Description</label>
+                <label htmlFor="weekly-task-description" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Task Description</label>
                 <Input
+                    id="weekly-task-description"
                     autoFocus
                     value={newTaskText}
                     onChange={(e) => setNewTaskText(e.target.value)}

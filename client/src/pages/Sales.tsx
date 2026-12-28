@@ -140,7 +140,7 @@ export default function Sales() {
   // --- HANDLERS ---
   const updateQty = (id: string, delta: number) => setQuantities(prev => ({ ...prev, [id]: Math.max(0, (prev[id] || 0) + delta) }));
   const handleInputChange = (id: string, val: string) => setQuantities(prev => ({ ...prev, [id]: Math.min(10_000, Math.max(0, parseInt(val, 10) || 0)) }));
-  const getDishName = (id: string) => menu.find((m: any) => m.id === id)?.name || 'Unknown';
+  const getDishName = (id: string) => menu.find((m: any) => m.id === id)?.name || 'Deleted dish';
   const formatTime = (dateString: string | Date) => new Date(dateString).toLocaleString('en-US', { timeZone: SALES_TIME_ZONE, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   const downloadPDF = () => {
@@ -303,6 +303,7 @@ export default function Sales() {
           </div>
           <div className="grid grid-cols-1 gap-3">
             <select
+              aria-label="Inventory item"
               className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-base md:text-sm text-white"
               value={wasteItemId}
               onChange={(e) => setWasteItemId(e.target.value)}
@@ -315,8 +316,9 @@ export default function Sales() {
               ))}
             </select>
             <div className="grid grid-cols-2 gap-3">
-              <Input type="number" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} placeholder="Quantity" className="bg-black/20 border-white/10" />
+              <Input type="number" aria-label="Waste quantity" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} placeholder="Quantity" className="bg-black/20 border-white/10" />
               <select
+                aria-label="Waste reason"
                 className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-base md:text-sm text-white"
                 value={wasteReason}
                 onChange={(e) => setWasteReason(e.target.value as WasteReason)}

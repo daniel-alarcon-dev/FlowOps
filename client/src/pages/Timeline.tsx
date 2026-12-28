@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { format } from 'date-fns'; // <-- CORREGIDO: Ya no necesitamos parseISO
 import { Camera } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { TimelineEvent } from "@shared/schema";
 
 export default function Timeline() {
@@ -101,6 +101,7 @@ export default function Timeline() {
       {/* Photo Viewer */}
       <Dialog open={!!selectedPhoto} onOpenChange={(open) => !open && setSelectedPhoto(null)}>
         <DialogContent className="bg-transparent border-none shadow-none max-w-sm p-0 flex items-center justify-center">
+           <DialogTitle className="sr-only">Task photo</DialogTitle>
            {selectedPhoto && (
              <motion.img 
                initial={{ scale: 0.9, opacity: 0 }}

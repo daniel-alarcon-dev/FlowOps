@@ -115,7 +115,7 @@ export default function Home() {
       glowColor: 'bg-[#3B82F6]' 
     },
     { 
-      title: 'Tasks', 
+      title: 'Daily Tasks', 
       path: '/tasks', 
       customIcon: <TasksLogo />,
       glowColor: 'bg-purple-500' 
@@ -259,7 +259,6 @@ export default function Home() {
               </div>
 
               <span className="font-bold text-base text-white relative z-10 leading-tight">{item.title}</span>
-              <span className="text-[10px] text-muted-foreground absolute bottom-4 opacity-50 font-medium">Tap to view</span>
             </motion.button>
           ))}
         </div>

@@ -460,8 +460,9 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white">
           <DialogHeader><DialogTitle>Record waste{wasteItem ? `: ${wasteItem.name}` : ""}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <Input autoFocus type="number" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} placeholder="Quantity wasted" className="bg-black/20 border-white/10" />
+            <Input autoFocus type="number" aria-label="Quantity wasted" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} placeholder="Quantity wasted" className="bg-black/20 border-white/10" />
             <select
+              aria-label="Waste reason"
               className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-base md:text-sm text-white"
               value={wasteReason}
               onChange={(e) => setWasteReason(e.target.value as WasteReason)}
@@ -478,10 +479,10 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
       </Dialog>
       
       {/* CREAR CARPETA */}
-      <Dialog open={isAddingFolder} onOpenChange={setIsAddingFolder}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>New Folder</DialogTitle></DialogHeader><Input autoFocus value={newFolderName} onChange={e=>setNewFolderName(e.target.value)} placeholder="Folder Name" className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={handleCreateFolder} className="w-full bg-blue-500 text-black font-bold">Create</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={isAddingFolder} onOpenChange={setIsAddingFolder}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>New Folder</DialogTitle></DialogHeader><label htmlFor="inventory-folder-name" className="sr-only">Folder title</label><Input id="inventory-folder-name" autoFocus value={newFolderName} onChange={e=>setNewFolderName(e.target.value)} placeholder="Folder Name" className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={handleCreateFolder} className="w-full bg-blue-500 text-black font-bold">Create</Button></DialogFooter></DialogContent></Dialog>
       
       {/* RENOMBRAR CARPETA */}
-      <Dialog open={isRenamingFolder} onOpenChange={setIsRenamingFolder}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>Rename Folder</DialogTitle></DialogHeader><Input autoFocus value={folderNewName} onChange={e=>setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={performRenameFolder} disabled={folderBusy} className="w-full bg-white text-black font-bold">Update</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={isRenamingFolder} onOpenChange={setIsRenamingFolder}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white"><DialogHeader><DialogTitle>Rename Folder</DialogTitle></DialogHeader><label htmlFor="inventory-rename-folder" className="sr-only">Folder title</label><Input id="inventory-rename-folder" autoFocus value={folderNewName} onChange={e=>setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/><DialogFooter><Button onClick={performRenameFolder} disabled={folderBusy} className="w-full bg-white text-black font-bold">Update</Button></DialogFooter></DialogContent></Dialog>
 
       {/* BORRAR CARPETA */}
       <Dialog open={!!deletingFolder} onOpenChange={() => setDeletingFolder(null)}><DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6 text-center"><DialogHeader><DialogTitle className="text-red-500">Delete Category?</DialogTitle></DialogHeader><p className="mb-4 text-sm text-muted-foreground">This will delete all items inside.</p><DialogFooter><Button onClick={performDeleteFolder} disabled={folderBusy} className="w-full bg-red-500 text-white font-bold">Delete All</Button></DialogFooter></DialogContent></Dialog>
@@ -515,11 +516,12 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
 
             <div className="grid grid-cols-1 gap-4">
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 flex justify-between">
+                <label htmlFor="inventory-icon" className="text-xs font-bold uppercase text-muted-foreground mb-1 flex justify-between">
                     <span>Icon (Emoji) OR Image URL</span>
                     <span className="text-[10px] opacity-50 flex items-center gap-1"><LinkIcon className="w-3 h-3"/> Paste Link</span>
                 </label>
                 <Input 
+                    id="inventory-icon"
                     value={newItemIcon} 
                     onChange={(e) => { setNewItemIcon(e.target.value); setImageError(false); }} 
                     placeholder="🍔 or https://..." 
@@ -538,9 +540,10 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
               </div>
               
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Unit</label>
+                <label htmlFor="inventory-unit" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Unit</label>
                 <div className="relative">
                     <select 
+                        id="inventory-unit"
                         className="w-full h-10 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-base md:text-sm text-white focus:outline-none focus:ring-2 focus:ring-white/20 appearance-none cursor-pointer"
                         value={newItemUnit} 
                         onChange={(e) => setNewItemUnit(e.target.value)}
@@ -559,13 +562,13 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Cost ($)</label>
-                <Input type="number" value={newItemCost} onChange={(e) => setNewItemCost(e.target.value)} placeholder="0.00" className="bg-black/20 border-white/10"/>
+                <label htmlFor="inventory-cost" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Cost ($)</label>
+                <Input id="inventory-cost" type="number" value={newItemCost} onChange={(e) => setNewItemCost(e.target.value)} placeholder="0.00" className="bg-black/20 border-white/10"/>
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Min stock</label>
-                <Input type="number" value={newItemMinStock} onChange={(e) => setNewItemMinStock(e.target.value)} placeholder="0" className="bg-black/20 border-white/10"/>
+                <label htmlFor="inventory-min-stock" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Min stock</label>
+                <Input id="inventory-min-stock" type="number" value={newItemMinStock} onChange={(e) => setNewItemMinStock(e.target.value)} placeholder="0" className="bg-black/20 border-white/10"/>
               </div>
             </div>
           </div>

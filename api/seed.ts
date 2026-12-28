@@ -84,12 +84,12 @@ async function seed() {
       console.log('✅ Admin user created:', adminUser.username);
 
       await tx.insert(inventory).values([
-        { emoji: '🍔', name: 'Beef Patties', category: 'Food', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
-        { emoji: '🥬', name: 'Lettuce', category: 'Food', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
-        { emoji: '🍅', name: 'Tomatoes', category: 'Food', status: 'LOW', quantity: 2, minStock: 5, establishment: 'Bison Den', updatedBy: 'System', lowComment: 'Need to restock soon' },
-        { emoji: '🧀', name: 'Cheese Slices', category: 'Food', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
-        { emoji: '🍟', name: 'French Fries', category: 'Food', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
-        { emoji: '🥤', name: 'Cola Syrup', category: 'Drink', status: 'OK', establishment: 'Bison Den', updatedBy: 'System' },
+        { emoji: '🍔', name: 'Beef Patties', category: 'Food', status: 'OK', quantity: 40, minStock: 10, unit: 'units', establishment: 'Bison Den', updatedBy: 'System' },
+        { emoji: '🥬', name: 'Lettuce', category: 'Food', status: 'OK', quantity: 12, minStock: 4, unit: 'units', establishment: 'Bison Den', updatedBy: 'System' },
+        { emoji: '🍅', name: 'Tomatoes', category: 'Food', status: 'LOW', quantity: 2, minStock: 5, unit: 'units', establishment: 'Bison Den', updatedBy: 'System', lowComment: 'Need to restock soon' },
+        { emoji: '🧀', name: 'Cheese Slices', category: 'Food', status: 'OK', quantity: 50, minStock: 15, unit: 'units', establishment: 'Bison Den', updatedBy: 'System' },
+        { emoji: '🍟', name: 'French Fries', category: 'Food', status: 'OK', quantity: 20, minStock: 5, unit: 'kg', establishment: 'Bison Den', updatedBy: 'System' },
+        { emoji: '🥤', name: 'Cola Syrup', category: 'Drink', status: 'OK', quantity: 8, minStock: 2, unit: 'L', establishment: 'Bison Den', updatedBy: 'System' },
       ]);
 
       console.log('✅ Inventory items created');

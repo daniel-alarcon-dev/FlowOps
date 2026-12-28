@@ -315,9 +315,9 @@ export default function Equipment() {
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>{editingItem ? 'Edit Info' : `Add to ${currentFolder || 'General'}`}</DialogTitle></DialogHeader>
           <div className="py-4 space-y-4">
-             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Name</label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rational Oven" className="bg-black/20 border-white/10" /></div>
-             {editingItem && <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Area (Folder)</label><Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Area Name" className="bg-black/20 border-white/10" /></div>}
-             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Notes / Issues</label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="bg-black/20 border-white/10 h-20 resize-none" /></div>
+             <div><label htmlFor="equipment-name" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Name</label><Input id="equipment-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rational Oven" className="bg-black/20 border-white/10" /></div>
+             {editingItem && <div><label htmlFor="equipment-area" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Area (Folder)</label><Input id="equipment-area" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Area Name" className="bg-black/20 border-white/10" /></div>}
+             <div><label htmlFor="equipment-notes" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Notes / Issues</label><Textarea id="equipment-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="bg-black/20 border-white/10 h-20 resize-none" /></div>
           </div>
           <DialogFooter><Button onClick={() => handleSave(() => setIsAdding(false))} disabled={createMutation.isPending || updateMutation.isPending} className="w-full bg-flow-yellow text-black font-bold">Save Changes</Button></DialogFooter>
         </DialogContent>
@@ -327,8 +327,8 @@ export default function Equipment() {
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Create New Area</DialogTitle></DialogHeader>
           <div className="py-4 space-y-4">
-             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Area Name</label><Input autoFocus value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Bar, Patio..." className="bg-black/20 border-white/10" /></div>
-             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">First Equipment</label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Coffee Machine" className="bg-black/20 border-white/10" /></div>
+             <div><label htmlFor="equipment-new-area" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Area Name</label><Input id="equipment-new-area" autoFocus value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Bar, Patio..." className="bg-black/20 border-white/10" /></div>
+             <div><label htmlFor="equipment-first-item" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">First Equipment</label><Input id="equipment-first-item" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Coffee Machine" className="bg-black/20 border-white/10" /></div>
           </div>
           <DialogFooter><Button onClick={handleSaveNewFolderItem} disabled={createMutation.isPending || updateMutation.isPending} className="w-full bg-flow-yellow text-black font-bold">Create Area</Button></DialogFooter>
         </DialogContent>
@@ -337,7 +337,10 @@ export default function Equipment() {
       <Dialog open={isRenamingFolder} onOpenChange={setIsRenamingFolder}>
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Rename Area</DialogTitle></DialogHeader>
-          <div className="py-4"><Input autoFocus value={folderNewName} onChange={(e) => setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/></div>
+          <div className="py-4">
+            <label htmlFor="equipment-rename-area" className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Area name</label>
+            <Input id="equipment-rename-area" autoFocus value={folderNewName} onChange={(e) => setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/>
+          </div>
           <DialogFooter><Button onClick={performRenameFolder} disabled={folderBusy} className="w-full bg-white text-black font-bold">Update Name</Button></DialogFooter>
         </DialogContent>
       </Dialog>
