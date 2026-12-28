@@ -184,26 +184,71 @@ describe("establishment-scoped resource routes", () => {
     await callRoute(employee, route).expect(403);
   });
 
-  it("allows same-site equipment and checklist changes and deletions", async () => {
+  it("lets employees update equipment and checklists while leads delete them", async () => {
     const employee = await login("employeeA");
-    await employee.patch(`/api/equipment/${ids.equipment}`).send({ status: "Attention" }).expect(200);
-    await employee.delete(`/api/equipment/${ids.equipment}`).expect(200);
-    await employee.delete(`/api/equipment/${ids.equipment}`).expect(404);
+    const lead = await login("leadA");
+    const equipmentPath = `/api/equipment/${ids.equipment}`;
+    await employee.patch(equipmentPath).send({ status: "Attention", lastIssue: "Noisy fan" }).expect(200);
+    await employee.delete(equipmentPath).expect(403);
+    await lead.delete(equipmentPath).expect(200);
+    await lead.delete(equipmentPath).expect(404);
 
-    const { body } = await employee.patch(`/api/checklists/${ids.checklist}`).send({ completed: true }).expect(200);
+    const checklistPath = `/api/checklists/${ids.checklist}`;
+    const { body } = await employee.patch(checklistPath).send({ completed: true }).expect(200);
     expect(body).toMatchObject({ completed: true, completedBy: "employeeA", establishment: SITE_A });
-    await employee.delete(`/api/checklists/${ids.checklist}`).expect(200);
-    await employee.delete(`/api/checklists/${ids.checklist}`).expect(404);
+    await employee.delete(checklistPath).expect(403);
+    await lead.delete(checklistPath).expect(200);
+    await lead.delete(checklistPath).expect(404);
   });
 
-  it("allows same-site task edits, completion history, and deletion", async () => {
+  it("lets employees complete tasks and read their history while leads delete them", async () => {
     const employee = await login("employeeA");
-    await employee.patch(`/api/tasks/${ids.task}`).send({ completed: true }).expect(200);
-    const historyPath = `/api/tasks/${ids.task}/completions`;
+    const lead = await login("leadA");
+    const taskPath = `/api/tasks/${ids.task}`;
+    await employee.patch(taskPath).send({ completed: true }).expect(200);
+    const historyPath = `${taskPath}/completions`;
     const { body } = await employee.get(historyPath).expect(200);
     expect(body).toMatchObject([{ id: ids.completion, taskId: ids.task, photo: storedPhoto }]);
-    await employee.delete(`/api/tasks/${ids.task}`).expect(200);
+    await employee.delete(taskPath).expect(403);
+    await lead.delete(taskPath).expect(200);
     await employee.get(historyPath).expect(404);
+  });
+
+  it("requires operations permission to create or edit inventory, equipment, checklists and tasks", async () => {
+    const employee = await login("employeeA");
+    const denied = { message: "You cannot edit operations" };
+    const itemPath = `/api/inventory/${ids.inventory}`;
+
+    await employee.post("/api/inventory")
+      .send({ name: "Rice", emoji: "🍚", quantity: 1, unit: "kg" }).expect(403, denied);
+    await employee.patch(itemPath).send({ quantity: 99 }).expect(403, denied);
+    await employee.post("/api/equipment").send({ name: "Oven", status: "Working" }).expect(403, denied);
+    await employee.post("/api/checklists").send({ text: "Mop floor", listType: "closing" }).expect(403, denied);
+    await employee.post("/api/tasks").send({ text: "Order flour", assignedTo: "Team" }).expect(403, denied);
+    await employee.patch(`/api/equipment/${ids.equipment}`)
+      .send({ status: "Broken", name: "Renamed" }).expect(403, denied);
+    await employee.patch(`/api/checklists/${ids.checklist}`).send({ text: "Renamed" }).expect(403, denied);
+    await employee.patch(`/api/tasks/${ids.task}`).send({ completed: true, text: "Renamed" }).expect(403, denied);
+
+    const equipmentList = await employee.get("/api/equipment").expect(200);
+    expect(equipmentList.body).toMatchObject([{ id: ids.equipment, name: "Fryer", status: "Working" }]);
+    const checklists = await employee.get("/api/checklists").expect(200);
+    expect(checklists.body).toMatchObject([{ id: ids.checklist, text: "Open kitchen" }]);
+    const tasks = await employee.get("/api/tasks").expect(200);
+    expect(tasks.body).toMatchObject([{ id: ids.task, text: "Clean freezer", completed: false }]);
+    const stock = await employee.get("/api/inventory").expect(200);
+    expect(stock.body).toMatchObject([{ id: ids.inventory, quantity: 10 }]);
+  });
+
+  it("lets only managers and global accounts delete inventory", async () => {
+    const itemPath = `/api/inventory/${ids.inventory}`;
+    const denied = { message: "You cannot delete inventory" };
+    for (const account of ["employeeA", "leadA"] as const) {
+      const agent = await login(account);
+      await agent.delete(itemPath).expect(403, denied);
+    }
+    const manager = await login("managerA");
+    await manager.delete(itemPath).expect(200);
   });
 
   it("does not allow PATCH to change a checklist or task's establishment", async () => {
