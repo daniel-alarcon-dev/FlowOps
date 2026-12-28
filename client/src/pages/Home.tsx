@@ -12,11 +12,14 @@ import {
   Users,
   AlertTriangle,
   CheckCircle2,
-  ClipboardList
+  ClipboardList,
+  History
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { format } from "date-fns";
 import ProfileAvatar from "@/components/ProfileAvatar"; // ✅ Importamos tu nuevo Avatar
+import { assignableRoles } from "@shared/access";
+import type { Inventory, WeeklyTask } from "@shared/schema";
 
 export default function Home() {
   const [, setLocation] = useLocation();
@@ -25,10 +28,18 @@ export default function Home() {
   const { data: inventory = [] } = useInventory();
   const { data: tasks = [] } = useTasks();
   
-  const lowStockCount = inventory.filter((i: any) => i.status === 'LOW').length;
-  const pendingTasksCount = tasks.filter((t: any) => !t.completed && t.notes?.includes('DATE:')).length;
-
   const [currentTime, setCurrentTime] = useState(new Date());
+
+  const lowStockCount = inventory.filter(
+    (item: Inventory) => item.status !== "OK",
+  ).length;
+  const todayTag = `DATE:${format(currentTime, "yyyy-MM-dd")}`;
+  const pendingTasksCount = tasks.filter(
+    (task: WeeklyTask) =>
+      !task.completed &&
+      task.notes?.includes(todayTag) &&
+      !task.notes.includes("CAT:Event"),
+  ).length;
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 60000);
@@ -91,7 +102,7 @@ export default function Home() {
       title: 'Inventory', 
       path: '/inventory', 
       customIcon: <InventoryLogo />,
-      count: lowStockCount > 0 ? `${lowStockCount} Low` : undefined,
+      count: lowStockCount > 0 ? `${lowStockCount} Low/Out` : undefined,
       countColor: 'text-flow-yellow',
       glowColor: 'bg-[#4ADE80]' 
     },
@@ -136,11 +147,21 @@ export default function Home() {
       glowColor: 'bg-white'
     },
     { 
-      title: 'Employees', 
-      path: '/employees', 
-      customIcon: <EmployeesLogo />,
-      glowColor: 'bg-[#E91E63]' 
-    }
+      title: 'Timeline', 
+      path: '/timeline', 
+      icon: History,
+      iconColor: 'text-white',
+      bgColor: 'bg-orange-500',
+      glowColor: 'bg-orange-500'
+    },
+    ...(assignableRoles(currentUser ?? undefined).length > 0
+      ? [{ 
+          title: 'Employees', 
+          path: '/employees', 
+          customIcon: <EmployeesLogo />,
+          glowColor: 'bg-[#E91E63]' 
+        }]
+      : [])
   ];
 
   return (
@@ -179,27 +200,27 @@ export default function Home() {
         {(lowStockCount > 0 || pendingTasksCount > 0) && (
             <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar">
                 {lowStockCount > 0 && (
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3 bg-red-500/10 border border-red-500/20 px-4 py-3 rounded-2xl shrink-0">
+                    <motion.button type="button" onClick={() => setLocation('/inventory')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3 bg-red-500/10 border border-red-500/20 px-4 py-3 rounded-2xl shrink-0 text-left cursor-pointer">
                         <div className="w-8 h-8 rounded-full bg-red-500/20 flex items-center justify-center text-red-400">
                             <AlertTriangle className="w-4 h-4" />
                         </div>
                         <div>
-                            <p className="text-red-200 font-bold text-sm">{lowStockCount} Items Low</p>
+                            <p className="text-red-200 font-bold text-sm">{lowStockCount} Items Low or Out</p>
                             <p className="text-red-400/60 text-[10px] uppercase font-bold">Check Inventory</p>
                         </div>
-                    </motion.div>
+                    </motion.button>
                 )}
                 
                 {pendingTasksCount > 0 && (
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{delay: 0.1}} className="flex items-center gap-3 bg-blue-500/10 border border-blue-500/20 px-4 py-3 rounded-2xl shrink-0">
+                    <motion.button type="button" onClick={() => setLocation('/schedule')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{delay: 0.1}} className="flex items-center gap-3 bg-blue-500/10 border border-blue-500/20 px-4 py-3 rounded-2xl shrink-0 text-left cursor-pointer">
                         <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400">
                             <CheckCircle2 className="w-4 h-4" />
                         </div>
                         <div>
-                            <p className="text-blue-200 font-bold text-sm">{pendingTasksCount} Tasks Left</p>
+                            <p className="text-blue-200 font-bold text-sm">{pendingTasksCount} Tasks Left Today</p>
                             <p className="text-blue-400/60 text-[10px] uppercase font-bold">View Schedule</p>
                         </div>
-                    </motion.div>
+                    </motion.button>
                 )}
             </div>
         )}
@@ -230,7 +251,7 @@ export default function Home() {
                   <motion.div 
                     initial={{ scale: 0 }} 
                     animate={{ scale: 1 }}
-                    className="absolute -top-1 -right-1 bg-[#1C1C1E] border border-white/10 rounded-full px-2 py-0.5 shadow-lg z-20"
+                    className="absolute -top-2 left-8 whitespace-nowrap bg-[#1C1C1E] border border-white/10 rounded-full px-2 py-0.5 shadow-lg z-20"
                   >
                     <span className={`text-[10px] font-bold ${item.countColor || 'text-white'}`}>{item.count}</span>
                   </motion.div>

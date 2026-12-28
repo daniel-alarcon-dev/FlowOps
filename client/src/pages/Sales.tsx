@@ -21,6 +21,7 @@ import {
 } from 'recharts';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { formatMoney, formatQuantity } from '@/lib/format';
 
 const SALES_TIME_ZONE = "America/Denver";
 
@@ -138,9 +139,9 @@ export default function Sales() {
 
   // --- HANDLERS ---
   const updateQty = (id: string, delta: number) => setQuantities(prev => ({ ...prev, [id]: Math.max(0, (prev[id] || 0) + delta) }));
-  const handleInputChange = (id: string, val: string) => setQuantities(prev => ({ ...prev, [id]: parseInt(val) || 0 }));
+  const handleInputChange = (id: string, val: string) => setQuantities(prev => ({ ...prev, [id]: Math.min(10_000, Math.max(0, parseInt(val, 10) || 0)) }));
   const getDishName = (id: string) => menu.find((m: any) => m.id === id)?.name || 'Unknown';
-  const formatTime = (dateString: string | Date) => new Date(dateString).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const formatTime = (dateString: string | Date) => new Date(dateString).toLocaleString('en-US', { timeZone: SALES_TIME_ZONE, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   const downloadPDF = () => {
     const doc = new jsPDF();
@@ -161,9 +162,9 @@ export default function Sales() {
         const tableData = inventoryLogs.map((log) => [
           formatTime(log.date),
           log.itemName,
-          log.change > 0 ? `+${log.change}` : log.change,
+          log.change > 0 ? `+${formatQuantity(log.change)}` : formatQuantity(log.change),
           log.reason,
-          log.cost != null ? log.cost : "",
+          log.cost != null ? formatMoney(log.cost) : "",
           log.user,
         ]);
         autoTable(doc, { head: [['Date', 'Stock Item', 'Adjustment', 'Reason', 'Cost', 'User']], body: tableData, startY: 40 });
@@ -194,7 +195,7 @@ export default function Sales() {
     try {
       await createSaleMutation.mutateAsync({ lines });
       setQuantities({});
-      toast({ title: "Sales Recorded", description: `Updated stock for ${lines.length} items.`, variant: "default" });
+      toast({ title: "Sales Recorded", description: `${lines.length} ${lines.length === 1 ? "dish" : "dishes"} recorded.`, variant: "default" });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to record sale";
       toast({ title: "Sale failed", description: message, variant: "destructive" });
@@ -281,7 +282,7 @@ export default function Sales() {
                         <div className="flex-1 pr-4"><h4 className="font-bold text-white truncate">{dish.name}</h4><span className="text-[10px] text-muted-foreground bg-white/5 px-2 py-0.5 rounded uppercase">{dish.category || 'Uncategorized'}</span></div>
                         <div className="flex items-center gap-3 bg-black/40 p-1.5 rounded-xl border border-white/10">
                         <button type="button" aria-label={`Decrease ${dish.name}`} onClick={() => updateQty(dish.id, -1)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 text-white hover:bg-white/10 active:scale-90 transition"><Minus className="w-4 h-4" /></button>
-                        <Input type="number" aria-label={`${dish.name} quantity`} className="w-12 h-8 bg-transparent border-none text-center font-bold text-lg p-0 focus-visible:ring-0 text-white" value={quantities[dish.id] || 0} onChange={(e) => handleInputChange(dish.id, e.target.value)} />
+                        <Input type="number" aria-label={`${dish.name} quantity`} className="w-12 h-8 bg-transparent border-none text-center font-bold text-lg p-0 focus-visible:ring-0 text-white" value={quantities[dish.id] || ""} placeholder="0" onChange={(e) => handleInputChange(dish.id, e.target.value)} />
                         <button type="button" aria-label={`Increase ${dish.name}`} onClick={() => updateQty(dish.id, 1)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-flow-green text-black hover:bg-flow-green/90 active:scale-90 transition shadow-lg shadow-flow-green/20"><Plus className="w-4 h-4 stroke-[3px]" /></button>
                         </div>
                     </div>
@@ -309,7 +310,7 @@ export default function Sales() {
               <option className="bg-[#1C1C1E]" value="">Select inventory item</option>
               {inventory.map((item: Inventory) => (
                 <option className="bg-[#1C1C1E]" key={item.id} value={item.id}>
-                  {item.name} ({item.quantity ?? 0} {item.unit})
+                  {item.name} ({formatQuantity(item.quantity)} {item.unit})
                 </option>
               ))}
             </select>
@@ -348,12 +349,12 @@ export default function Sales() {
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-white/10 bg-black/20 p-3">
-                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Quantity wasted</p>
-                    <p className="text-lg font-bold text-white">{wasteReport.totalQuantity}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Waste records</p>
+                    <p className="text-lg font-bold text-white">{wasteReport.byReason.reduce((sum, row) => sum + row.count, 0)}</p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-black/20 p-3">
                     <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Waste cost</p>
-                    <p className="text-lg font-bold text-flow-yellow">{wasteReport.totalCost}$</p>
+                    <p className="text-lg font-bold text-flow-yellow">{formatMoney(wasteReport.totalCost)}</p>
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -361,7 +362,7 @@ export default function Sales() {
                   {wasteReport.byReason.map((row) => (
                     <div key={row.reason} className="flex items-center justify-between text-sm text-white">
                       <span>{row.reason}</span>
-                      <span className="text-muted-foreground">{row.quantity} · {row.cost}$</span>
+                      <span className="text-muted-foreground">{row.count} {row.count === 1 ? "record" : "records"} · {formatMoney(row.cost)}</span>
                     </div>
                   ))}
                 </div>
@@ -370,7 +371,7 @@ export default function Sales() {
                   {wasteReport.byItem.map((row) => (
                     <div key={`${row.inventoryItemId ?? "none"}-${row.itemName}`} className="flex items-center justify-between text-sm text-white">
                       <span>{row.itemName}</span>
-                      <span className="text-muted-foreground">{row.quantity} · {row.cost}$</span>
+                      <span className="text-muted-foreground">{formatQuantity(row.quantity)} {inventory.find((item: Inventory) => item.id === row.inventoryItemId)?.unit} · {formatMoney(row.cost)}</span>
                     </div>
                   ))}
                 </div>
@@ -387,6 +388,7 @@ export default function Sales() {
               <Download className="w-4 h-4" /> PDF
             </Button>
           </div>
+          <p className="text-xs text-muted-foreground">Times shown in Denver time.</p>
 
           {/* Gráfico General (Solo ventas) */}
           {historyTab === 'sales' && !salesLoading && !salesError && (
@@ -457,13 +459,13 @@ export default function Sales() {
                                         <div className="flex items-center gap-2 mt-1">
                                             <span className="text-[10px] bg-white/10 px-1.5 py-0.5 rounded text-white/70 uppercase tracking-wider">{log.reason}</span>
                                             {log.cost != null && log.cost > 0 && (
-                                              <span className="text-[10px] text-flow-yellow">{log.cost}$</span>
+                                              <span className="text-[10px] text-flow-yellow">{formatMoney(log.cost)}</span>
                                             )}
                                             <span className="text-[10px] text-muted-foreground flex items-center gap-1"><History className="w-3 h-3" /> {log.user}</span>
                                         </div>
                                     </td>
                                     <td className={cn("px-4 py-3 text-right font-bold text-lg", log.change > 0 ? "text-blue-400" : "text-red-400")}>
-                                        {log.change > 0 ? `+${log.change}` : log.change}
+                                        {log.change > 0 ? `+${formatQuantity(log.change)}` : formatQuantity(log.change)}
                                     </td>
                                 </tr>
                             ))

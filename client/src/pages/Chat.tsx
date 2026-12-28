@@ -36,14 +36,17 @@ export default function Chat() {
   const [newMessage, setNewMessage] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Scroll on new messages only; loading older ones must not jump to the bottom.
+  const lastMessageId = messages[messages.length - 1]?.id;
+
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages.length]);
+  }, [lastMessageId]);
 
   const handleSend = async () => {
-    if (!newMessage.trim() || !currentUser) return;
+    if (!newMessage.trim() || !currentUser || sendMessageMutation.isPending) return;
 
     try {
       await sendMessageMutation.mutateAsync({
@@ -119,7 +122,7 @@ export default function Chat() {
                       </div>
                     )}
 
-                    <div className={`max-w-[75%] group ${isCurrentUser ? 'items-end' : 'items-start'} flex flex-col`}>
+                    <div className={`max-w-[75%] ${isCurrentUser ? 'items-end' : 'items-start'} flex flex-col`}>
                       {!isCurrentUser && (
                         <span className="text-[10px] text-muted-foreground ml-1 mb-1 block">
                           {msg.sender} <span className="opacity-50 text-[9px]">({msg.senderRole})</span>
@@ -133,10 +136,10 @@ export default function Chat() {
                             : 'bg-[#1C1C1E] text-white border-white/10 rounded-bl-sm'
                         }`}
                       >
-                        <p>{msg.text}</p>
+                        <p className="whitespace-pre-wrap wrap-anywhere">{msg.text}</p>
                       </div>
 
-                      <span className="text-[9px] text-muted-foreground mx-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity block">
+                      <span className="text-[9px] text-muted-foreground mx-1 mt-1 block">
                         {formatTime(msg.timestamp)}
                       </span>
                     </div>
@@ -172,6 +175,7 @@ export default function Chat() {
               onChange={(e) => setNewMessage(e.target.value)}
               onKeyDown={handleKeyPress}
               aria-label="Chat message"
+              maxLength={2000}
               placeholder={`Message as ${currentUser?.name.split(' ')[0]}...`}
               className="bg-transparent border-none focus-visible:ring-0 text-white h-10 px-2 flex-1 placeholder:text-muted-foreground"
             />
@@ -186,7 +190,7 @@ export default function Chat() {
                   ? 'bg-white/10 text-white hover:bg-white/20'
                   : 'bg-white/5 text-muted-foreground opacity-50'
               }`}
-              disabled={!newMessage.trim()}
+              disabled={!newMessage.trim() || sendMessageMutation.isPending}
             >
               <Send className="w-4 h-4" />
             </Button>

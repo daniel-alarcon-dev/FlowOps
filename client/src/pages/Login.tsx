@@ -111,14 +111,14 @@ export default function Login() {
              <div className="bg-white/5 p-1 rounded-xl flex">
                <button 
                  type="button"
-                 onClick={() => setIsRegistering(false)}
+                 onClick={() => { setIsRegistering(false); setError(""); }}
                  className={cn("px-4 py-2 rounded-lg text-sm font-bold transition-all", !isRegistering ? "bg-flow-green text-black shadow-lg" : "text-muted-foreground")}
                >
                  Login
                </button>
                <button 
                  type="button"
-                 onClick={() => setIsRegistering(true)}
+                 onClick={() => { setIsRegistering(true); setError(""); }}
                  className={cn("px-4 py-2 rounded-lg text-sm font-bold transition-all", isRegistering ? "bg-white text-black shadow-lg" : "text-muted-foreground")}
                >
                  Register
@@ -137,6 +137,9 @@ export default function Login() {
                     value={emailOrUser}
                     onChange={(e) => setEmailOrUser(e.target.value)}
                     placeholder="Enter username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    autoComplete="username"
                     className="bg-black/20 border-white/10 h-12 pl-10 rounded-xl focus:border-flow-green/50 focus:ring-0"
                   />
                 </div>
@@ -152,6 +155,7 @@ export default function Login() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
+                    autoComplete="current-password"
                     className="bg-black/20 border-white/10 h-12 pl-10 rounded-xl focus:border-flow-green/50 focus:ring-0"
                   />
                 </div>
@@ -201,7 +205,7 @@ export default function Login() {
                   </div>
                   <div>
                     <label htmlFor="register-username" className="sr-only">Username</label>
-                    <Input id="register-username" value={regUser} onChange={e => setRegUser(e.target.value)} placeholder="Choose Username" className="bg-black/20 border-white/10" />
+                    <Input id="register-username" value={regUser} onChange={e => setRegUser(e.target.value)} placeholder="Choose Username" autoCapitalize="none" autoCorrect="off" autoComplete="username" className="bg-black/20 border-white/10" />
                   </div>
                   
                   <div className="space-y-1">
