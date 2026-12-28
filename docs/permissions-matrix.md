@@ -36,9 +36,9 @@ Aprobar, rechazar o eliminar usuarios usa el rango (`hasLowerRank`) y la sede, n
 | Ver datos de todas las sedes | Sí | Sí | Sede | Sede | Sede | Sede |
 | Ver menú, inventario, equipos, tareas, checklists, chat, timeline, ventas | Sí | Sí | Sede | Sede | Sede | Sede |
 | Crear / editar / borrar menú e ingredientes | Sí | Sí | Sede | No | No | No |
-| Editar inventario, equipos, horarios y plantillas de checklist | Sí | Sí | Sede | No | Sede | No |
+| Crear / editar inventario; crear / editar / borrar equipos, tareas del horario y plantillas de checklist | Sí | Sí | Sede | No | Sede | No |
 | Borrar inventario | Sí | Sí | Sede | No | No | No |
-| Registrar venta, merma, completar tarea o checklist | Sí | Sí | Sede | Sede | Sede | Sede |
+| Registrar venta o merma, completar tarea o checklist, informar el estado de un equipo | Sí | Sí | Sede | Sede | Sede | Sede |
 | Ver emails y teléfonos de otros usuarios | Sí | Sí | Sede | No | No | No |
 | Asignar roles al editar un perfil | Sí | Sí | Sede | No | No | No |
 | Aprobar / rechazar / desactivar usuarios | Sí | Rango global | Rango | Rango | Rango | No |
@@ -49,7 +49,7 @@ Aprobar, rechazar o eliminar usuarios usa el rango (`hasLowerRank`) y la sede, n
 | `GET /api/admin/db-status` | Sí | No | No | No | No | No |
 | Indicar `establishment` al crear un recurso | Sí | Sí | No | No | No | No |
 
-La interfaz oculta edición de operaciones y borrado de inventario según `canEditOperations` y `canDeleteInventory`. Completar trabajo diario sigue disponible para cualquier cuenta autenticada de la sede.
+La interfaz oculta edición de operaciones y borrado de inventario según `canEditOperations` y `canDeleteInventory`, y la API aplica las mismas reglas. Completar trabajo diario sigue disponible para cualquier cuenta autenticada de la sede: un `PATCH` que solo toque `status` o `lastIssue` en equipos, o `completed` en tareas y checklists, no exige `canEditOperations`. Si incluye cualquier otro campo, sí lo exige.
 
 ## Endpoints protegidos por rol
 
@@ -59,6 +59,12 @@ La interfaz oculta edición de operaciones y borrado de inventario según `canEd
 | `PATCH/DELETE /api/menu/:id` | Sede, luego `canManageMenu` | Sin sesión | Misma sede, rol insuficiente | Otra sede o id inexistente |
 | `POST /api/menu/:menuItemId/ingredients` | Sede, luego `canManageMenu` | Sin sesión | Misma sede, rol insuficiente | Otra sede o id inexistente |
 | `PATCH/DELETE /api/ingredients/:id` | Sede, luego `canManageMenu` | Sin sesión | Misma sede, rol insuficiente | Otra sede o id inexistente |
+| `POST /api/inventory`, `POST /api/equipment`, `POST /api/checklists`, `POST /api/tasks` | `canEditOperations` | Sin sesión | Rol insuficiente | — |
+| `PATCH /api/inventory/:id` | Sede, luego `canEditOperations` | Sin sesión | Misma sede, rol insuficiente | Otra sede o id inexistente |
+| `DELETE /api/inventory/:id` | Sede, luego `canDeleteInventory` | Sin sesión | Misma sede, rol insuficiente | Otra sede o id inexistente |
+| `PATCH /api/equipment/:id` | Sede, luego `canEditOperations` salvo que solo cambie `status` / `lastIssue` | Sin sesión | Misma sede, otro campo sin permiso | Otra sede o id inexistente |
+| `PATCH /api/checklists/:id`, `PATCH /api/tasks/:id` | Sede, luego `canEditOperations` salvo que solo cambie `completed` | Sin sesión | Misma sede, otro campo sin permiso | Otra sede o id inexistente |
+| `DELETE /api/equipment/:id`, `DELETE /api/checklists/:id`, `DELETE /api/tasks/:id` | Sede, luego `canEditOperations` | Sin sesión | Misma sede, rol insuficiente | Otra sede o id inexistente |
 | `GET /api/users`, `GET /api/users/pending` | `requireAuth`; el listado se filtra por sede y rango | Sin sesión | — | — |
 | `POST /api/users/:id/approve`, `DELETE /api/users/:id/reject`, `DELETE /api/users/:id` | `requireAuth` y `canReviewUser` | Sin sesión | Rol no asignable | Fuera de sede, rango o cuenta `isSystemAdmin` |
 | `PATCH /api/users/:id` | `requireAuth`, sede, luego `canEditUserProfile` | Sin sesión | Misma sede, sin permiso de perfil | Otra sede o id inexistente |

@@ -38,9 +38,9 @@ import { loadWasteReport } from "./waste-report";
 import { db } from "./db";
 import { eq, and, asc, desc, gte, lte, sql, count } from "drizzle-orm";
 import {
-  assignableRoles, canAccessEstablishment, canEditUserProfile, canEditUserRoles,
-  canManageMenu, canManageUsers, convertQuantity, hasLowerRank, isGlobalUser,
-  isSystemAdminUser, type UserRole,
+  assignableRoles, canAccessEstablishment, canDeleteInventory, canEditOperations,
+  canEditUserProfile, canEditUserRoles, canManageMenu, canManageUsers, convertQuantity,
+  hasLowerRank, isGlobalUser, isSystemAdminUser, type UserRole,
 } from "@shared/access";
 import { asyncHandler } from "./errors";
 import {
@@ -292,6 +292,20 @@ function denyUnlessCanManageMenu(actor: SessionUser, res: Response, message: str
   if (canManageMenu(actor)) return false;
   res.status(403).json({ message });
   return true;
+}
+
+function denyUnless(allowed: boolean, res: Response, message: string): boolean {
+  if (allowed) return false;
+  res.status(403).json({ message });
+  return true;
+}
+
+/** True when a partial update changes anything beyond the fields open to every account. */
+function touchesOtherFields(
+  updates: object,
+  openFields: readonly string[],
+): boolean {
+  return Object.keys(updates).some((key) => !openFields.includes(key));
 }
 
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
@@ -633,6 +647,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   app.post("/api/inventory", async (req, res) => {
     const actor = req.session.user;
     if (!actor) return res.sendStatus(401);
+    if (denyUnless(canEditOperations(actor), res, "You cannot edit operations")) return;
     const { establishment: requested, ...data } = createInventorySchema.parse(req.body);
     const establishment = establishmentForCreate(actor, requested);
     try {
@@ -671,6 +686,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
       return res.status(404).json({ message: "Item not found" });
     }
+    if (denyUnless(canEditOperations(actor), res, "You cannot edit operations")) return;
     const updates = inventoryPatchSchema.parse(req.body);
     try {
       const item = await db.transaction(async (tx) => {
@@ -719,6 +735,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
       return res.status(404).json({ message: "Item not found" });
     }
+    if (denyUnless(canDeleteInventory(actor), res, "You cannot delete inventory")) return;
     await db.transaction(async (tx) => {
       await tx.delete(inventory).where(eq(inventory.id, id));
       await tx.insert(timelineEvents).values(timelineRow(
@@ -815,6 +832,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   app.post("/api/equipment", async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    if (denyUnless(canEditOperations(actor), res, "You cannot edit operations")) return;
     const { establishment: requested, ...data } = createEquipmentSchema.parse(req.body);
     const establishment = establishmentForCreate(actor, requested);
     try {
@@ -841,6 +859,9 @@ export async function registerRoutes(app: Express): Promise<void> {
     await loadEstablishmentResource(actor, equipment, equipmentId, "Item not found");
 
     const equipmentUpdates = equipmentPatchSchema.parse(req.body);
+    const mayUpdateEquipment = canEditOperations(actor)
+      || !touchesOtherFields(equipmentUpdates, ["status", "lastIssue"]);
+    if (denyUnless(mayUpdateEquipment, res, "You cannot edit operations")) return;
     const item = await storage.updateEquipmentItem(equipmentId, equipmentUpdates);
     if (!item) return res.status(404).json({ message: "Item not found" });
 
@@ -869,6 +890,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!existing || !canAccessEstablishment(actor, existing.establishment)) {
       return res.status(404).json({ message: "Item not found" });
     }
+    if (denyUnless(canEditOperations(actor), res, "You cannot edit operations")) return;
     await db.transaction(async (tx) => {
       await tx.delete(equipment).where(eq(equipment.id, id));
       await tx.insert(timelineEvents).values(timelineRow(
@@ -892,6 +914,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   app.post("/api/checklists", async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    if (denyUnless(canEditOperations(actor), res, "You cannot edit operations")) return;
     const { establishment: requested, ...data } = createChecklistSchema.parse(req.body);
     const establishment = establishmentForCreate(actor, requested);
     try {
@@ -921,6 +944,8 @@ export async function registerRoutes(app: Express): Promise<void> {
     const id = routeParam(req, "id");
     await loadEstablishmentResource(actor, checklistItems, id, "Item not found");
     const updates = checklistPatchSchema.parse(req.body);
+    const mayUpdateChecklist = canEditOperations(actor) || !touchesOtherFields(updates, ["completed"]);
+    if (denyUnless(mayUpdateChecklist, res, "You cannot edit operations")) return;
 
     const item = await storage.updateChecklistItem(id, {
       ...updates,
@@ -949,6 +974,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
     await loadEstablishmentResource(actor, checklistItems, id, "Item not found");
+    if (denyUnless(canEditOperations(actor), res, "You cannot edit operations")) return;
     await storage.deleteChecklistItem(id);
     res.json({ message: "Checklist item deleted" });
   });
@@ -982,6 +1008,7 @@ export async function registerRoutes(app: Express): Promise<void> {
   app.post("/api/tasks", async (req: Request, res: Response) => {
     const actor = req.session.user;
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
+    if (denyUnless(canEditOperations(actor), res, "You cannot edit operations")) return;
     const { establishment: requested, ...data } = createTaskSchema.parse(req.body);
     const establishment = establishmentForCreate(actor, requested);
     try {
@@ -1013,6 +1040,8 @@ export async function registerRoutes(app: Express): Promise<void> {
     const id = routeParam(req, "id");
     await loadEstablishmentResource(actor, weeklyTasks, id, "Task not found");
     const updates = taskPatchSchema.parse(req.body);
+    const mayUpdateTask = canEditOperations(actor) || !touchesOtherFields(updates, ["completed"]);
+    if (denyUnless(mayUpdateTask, res, "You cannot edit operations")) return;
 
     const task = await storage.updateWeeklyTask(id, {
       ...updates,
@@ -1028,6 +1057,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     if (!actor) return res.status(401).json({ message: "Not authenticated" });
     const id = routeParam(req, "id");
     await loadEstablishmentResource(actor, weeklyTasks, id, "Task not found");
+    if (denyUnless(canEditOperations(actor), res, "You cannot edit operations")) return;
     await storage.deleteWeeklyTask(id);
     res.json({ message: "Task deleted" });
   });
