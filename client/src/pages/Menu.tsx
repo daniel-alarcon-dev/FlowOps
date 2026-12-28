@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useStore } from '@/lib/store';
-import { canManageMenu, isUnit, UNITS } from '@shared/access';
+import { canManageMenu, convertQuantity, isUnit, UNITS } from '@shared/access';
 import type { Ingredient, Inventory, MenuItem } from '@shared/schema';
 import { useMenu, useCreateMenuItem, useUpdateMenuItem, useDeleteMenuItem, useAddIngredient, useUpdateIngredient, useDeleteIngredient, useInventory } from '@/lib/hooks';
 import { ListState } from '@/components/ListState';
@@ -59,6 +59,7 @@ export default function Menu() {
   const [folderNewName, setFolderNewName] = useState("");
   const [isRenamingFolder, setIsRenamingFolder] = useState(false);
   const [deletingFolder, setDeletingFolder] = useState<string | null>(null);
+  const [folderBusy, setFolderBusy] = useState(false);
 
   // Estados ingredientes
   const [addingIngredientTo, setAddingIngredientTo] = useState<string | null>(null);
@@ -80,35 +81,48 @@ export default function Menu() {
   // --- HANDLERS CARPETAS ---
 
   const performRenameFolder = async () => {
-    if (!editingFolder || !folderNewName.trim() || folderNewName === editingFolder) {
+    const trimmedName = folderNewName.trim();
+    if (!editingFolder || !trimmedName || trimmedName === editingFolder) {
       setIsRenamingFolder(false); return;
     }
-    // Buscar platos en esta categoría
     const dishesToUpdate = menu.filter((d) => d.category === editingFolder);
-    
-    // Actualizar uno a uno
-    for (const dish of dishesToUpdate) {
-        await updateMenuItemMutation.mutateAsync({ 
-            id: dish.id, 
-            updates: { category: folderNewName } 
-        });
+
+    setFolderBusy(true);
+    try {
+      for (const dish of dishesToUpdate) {
+          await updateMenuItemMutation.mutateAsync({
+              id: dish.id,
+              updates: { category: trimmedName }
+          });
+      }
+      setIsRenamingFolder(false);
+      setEditingFolder(null);
+      toast({ title: "Category Renamed", description: `${dishesToUpdate.length} dishes moved.` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Request failed";
+      toast({ title: "Could not rename category", description: message, variant: "destructive" });
+    } finally {
+      setFolderBusy(false);
     }
-    setIsRenamingFolder(false);
-    setEditingFolder(null);
-    toast({ title: "Category Renamed", description: `${dishesToUpdate.length} dishes moved.` });
   };
 
   const performDeleteFolder = async () => {
     if (!deletingFolder) return;
-    // Buscar platos en esta categoría
     const dishesToDelete = menu.filter((d) => d.category === deletingFolder);
-    
-    // Borrar uno a uno
-    for (const dish of dishesToDelete) {
-        await deleteMenuItemMutation.mutateAsync(dish.id);
+
+    setFolderBusy(true);
+    try {
+      for (const dish of dishesToDelete) {
+          await deleteMenuItemMutation.mutateAsync(dish.id);
+      }
+      setDeletingFolder(null);
+      toast({ title: "Category Deleted", description: `Removed category and ${dishesToDelete.length} dishes.` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Request failed";
+      toast({ title: "Could not delete category", description: message, variant: "destructive" });
+    } finally {
+      setFolderBusy(false);
     }
-    setDeletingFolder(null);
-    toast({ title: "Category Deleted", description: `Removed category and ${dishesToDelete.length} dishes.` });
   };
 
   // --- HANDLERS PLATOS ---
@@ -124,12 +138,18 @@ export default function Menu() {
   };
 
   const handleAddDish = () => {
-    if (newDishName && newDishCategory) {
-      createMenuItemMutation.mutate({ name: newDishName, category: newDishCategory });
-      setIsAddingDish(false);
-      setNewDishName("");
-      if (!currentFolder) setNewDishCategory(""); 
-    }
+    const name = newDishName.trim();
+    const category = newDishCategory.trim();
+    if (!name || !category) return;
+    createMenuItemMutation.mutate({ name, category }, {
+      onError: (error) => toast({ title: "Could not save dish", description: error.message, variant: "destructive" }),
+      onSuccess: () => {
+        setIsAddingDish(false);
+        setNewDishName("");
+        if (!currentFolder) setNewDishCategory("");
+        toast({ title: "Dish saved" });
+      },
+    });
   };
 
   const openEditDish = (dish: MenuItem) => {
@@ -139,10 +159,16 @@ export default function Menu() {
   };
 
   const handleEditDish = () => {
-    if (editingDish && editDishName && editDishCategory) {
-      updateMenuItemMutation.mutate({ id: editingDish, updates: { name: editDishName, category: editDishCategory } });
-      setEditingDish(null);
-    }
+    const name = editDishName.trim();
+    const category = editDishCategory.trim();
+    if (!editingDish || !name || !category) return;
+    updateMenuItemMutation.mutate({ id: editingDish, updates: { name, category } }, {
+      onError: (error) => toast({ title: "Could not save dish", description: error.message, variant: "destructive" }),
+      onSuccess: () => {
+        setEditingDish(null);
+        toast({ title: "Dish saved" });
+      },
+    });
   };
 
   // --- HANDLERS INGREDIENTES ---
@@ -159,8 +185,15 @@ export default function Menu() {
 
   const handleSaveIngredient = () => {
     if (!canSaveIngredient) return;
+    const linked = selectedInventoryId
+      ? inventory.find((entry: Inventory) => entry.id === selectedInventoryId)
+      : undefined;
+    if (linked && convertQuantity(1, ingUnit, linked.unit ?? "units") === undefined) {
+      toast({ title: "This unit cannot be converted to the stock unit", variant: "destructive" });
+      return;
+    }
     const unit = isUnit(ingUnit) ? ingUnit : undefined;
-    const data = { name: ingName, notes: ingNotes || null };
+    const data = { name: ingName.trim(), notes: ingNotes || null };
     const onError = (error: Error) => {
       toast({ title: "Could not save ingredient", description: error.message, variant: "destructive" });
     };
@@ -186,10 +219,12 @@ export default function Menu() {
   };
 
   const handleDeleteIngredient = () => {
-    if (editingIngredient) {
-      deleteIngredientMutation.mutate(editingIngredient.id);
-      setEditingIngredient(null);
-    }
+    if (!editingIngredient) return;
+    if (!window.confirm(`Delete ${editingIngredient.name}?`)) return;
+    deleteIngredientMutation.mutate(editingIngredient.id, {
+      onError: (error) => toast({ title: "Could not delete ingredient", description: error.message, variant: "destructive" }),
+      onSuccess: () => setEditingIngredient(null),
+    });
   };
 
   return (
@@ -264,7 +299,13 @@ export default function Menu() {
                {mayManageMenu && (
                   <div className="absolute top-5 right-12 flex items-center gap-1 z-10">
                     <button type="button" aria-label={`Edit ${dish.name}`} onClick={() => openEditDish(dish)} className="p-2 text-muted-foreground hover:text-flow-green transition-colors"><Edit2 className="w-4 h-4" /></button>
-                    <button type="button" aria-label={`Delete ${dish.name}`} onClick={() => deleteMenuItemMutation.mutate(dish.id)} className="p-2 text-muted-foreground hover:text-flow-red transition-colors"><Trash2 className="w-4 h-4" /></button>
+                    <button type="button" aria-label={`Delete ${dish.name}`} onClick={() => {
+                      if (!window.confirm(`Delete ${dish.name}?`)) return;
+                      deleteMenuItemMutation.mutate(dish.id, {
+                        onError: (error) => toast({ title: "Could not delete dish", description: error.message, variant: "destructive" }),
+                        onSuccess: () => toast({ title: "Dish deleted" }),
+                      });
+                    }} className="p-2 text-muted-foreground hover:text-flow-red transition-colors"><Trash2 className="w-4 h-4" /></button>
                   </div>
                )}
               <button type="button" aria-expanded={expandedItems.includes(dish.id)} onClick={() => toggleExpand(dish.id)} className="flex items-center justify-between w-full text-left">
@@ -310,7 +351,7 @@ export default function Menu() {
             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Dish Name</label><Input value={newDishName} onChange={(e) => setNewDishName(e.target.value)} placeholder="e.g. Spicy Chicken" className="bg-black/20 border-white/10" /></div>
             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Category (Folder)</label><Input value={newDishCategory} onChange={(e) => setNewDishCategory(e.target.value)} placeholder="e.g. Burgers" className="bg-black/20 border-white/10" /></div>
           </div>
-          <DialogFooter><Button onClick={handleAddDish} className="w-full bg-flow-green text-black font-bold">Save Dish</Button></DialogFooter>
+          <DialogFooter><Button onClick={handleAddDish} disabled={!newDishName.trim() || !newDishCategory.trim() || createMenuItemMutation.isPending} className="w-full bg-flow-green text-black font-bold">Save Dish</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -321,7 +362,7 @@ export default function Menu() {
             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Dish Name</label><Input value={editDishName} onChange={(e) => setEditDishName(e.target.value)} className="bg-black/20 border-white/10" /></div>
             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Category (Folder)</label><Input value={editDishCategory} onChange={(e) => setEditDishCategory(e.target.value)} className="bg-black/20 border-white/10" /></div>
           </div>
-          <DialogFooter><Button onClick={handleEditDish} className="w-full bg-flow-green text-black font-bold">Update Dish</Button></DialogFooter>
+          <DialogFooter><Button onClick={handleEditDish} disabled={!editDishName.trim() || !editDishCategory.trim() || updateMenuItemMutation.isPending} className="w-full bg-flow-green text-black font-bold">Update Dish</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -330,7 +371,7 @@ export default function Menu() {
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Rename Category</DialogTitle></DialogHeader>
           <div className="py-4"><Input autoFocus value={folderNewName} onChange={(e) => setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/></div>
-          <DialogFooter><Button onClick={performRenameFolder} className="w-full bg-white text-black font-bold">Update Name</Button></DialogFooter>
+          <DialogFooter><Button onClick={performRenameFolder} disabled={folderBusy} className="w-full bg-white text-black font-bold">Update Name</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -338,7 +379,7 @@ export default function Menu() {
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6 text-center">
           <DialogHeader><DialogTitle className="text-red-500">Delete Category?</DialogTitle></DialogHeader>
           <p className="mb-4 text-sm text-muted-foreground">This will delete all dishes inside.</p>
-          <DialogFooter><Button onClick={performDeleteFolder} className="w-full bg-red-500 text-white font-bold">Delete All</Button></DialogFooter>
+          <DialogFooter><Button onClick={performDeleteFolder} disabled={folderBusy} className="w-full bg-red-500 text-white font-bold">Delete All</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -380,7 +421,7 @@ export default function Menu() {
             <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Notes</label><Textarea value={ingNotes} onChange={(e) => setIngNotes(e.target.value)} className="bg-black/20 border-white/10 h-20 resize-none" /></div>
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
-             {editingIngredient && <Button variant="ghost" onClick={handleDeleteIngredient} className="text-flow-red hover:bg-flow-red/10"><Trash2 className="w-4 h-4 mr-2" />Delete</Button>}
+             {editingIngredient && <Button variant="ghost" onClick={handleDeleteIngredient} disabled={deleteIngredientMutation.isPending} className="text-flow-red hover:bg-flow-red/10"><Trash2 className="w-4 h-4 mr-2" />Delete</Button>}
             <Button
               onClick={handleSaveIngredient}
               disabled={!canSaveIngredient || addIngredientMutation.isPending || updateIngredientMutation.isPending}

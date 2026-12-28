@@ -2,7 +2,10 @@ import { useState, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useStore, type EquipmentStatus } from '@/lib/store';
 import { canEditOperations } from '@shared/access';
+import type { Equipment as EquipmentType } from '@shared/schema';
 import { useEquipment, useCreateEquipment, useUpdateEquipment, useDeleteEquipment } from '@/lib/hooks';
+import type { z } from 'zod';
+import type { createEquipmentSchema, equipmentPatchSchema } from '@shared/requests';
 import { ListState } from '@/components/ListState';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -19,7 +22,7 @@ import { useToast } from "@/hooks/use-toast";
 export default function Equipment() {
   const { currentUser } = useStore();
   const { toast } = useToast();
-  const { data: equipmentList = [], isLoading, isError, refetch } = useEquipment();
+  const { data: equipmentList = [] as EquipmentType[], isLoading, isError, refetch } = useEquipment();
 
   // --- ESTADOS DE NAVEGACIÓN ---
   const [currentFolder, setCurrentFolder] = useState<string | null>(null);
@@ -32,7 +35,7 @@ export default function Equipment() {
 
   // --- ESTADOS DE UI (MODALES) ---
   const [isAdding, setIsAdding] = useState(false);
-  const [editingItem, setEditingItem] = useState<any>(null);
+  const [editingItem, setEditingItem] = useState<EquipmentType | null>(null);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   
   // Estados para Carpetas
@@ -40,6 +43,7 @@ export default function Equipment() {
   const [folderNewName, setFolderNewName] = useState("");
   const [isRenamingFolder, setIsRenamingFolder] = useState(false);
   const [deletingFolder, setDeletingFolder] = useState<string | null>(null);
+  const [folderBusy, setFolderBusy] = useState(false);
 
   // Formulario Item
   const [name, setName] = useState("");
@@ -50,55 +54,76 @@ export default function Equipment() {
 
   // --- LÓGICA DE AGRUPACIÓN ---
   const folders = useMemo(() => {
-    const locations = new Set(equipmentList.map((item: any) => item.location || "General"));
+    const locations = new Set(equipmentList.map((item: EquipmentType) => item.location || "General"));
     return Array.from(locations).sort() as string[]; 
   }, [equipmentList]);
 
   // 🔥 AQUÍ ESTÁ EL CAMBIO: Forzar orden alfabético siempre
   const displayedItems = useMemo(() => {
-    let items = [];
+    let items: EquipmentType[] = [];
 
     // 1. Filtrar
     if (searchQuery.trim()) {
-        items = equipmentList.filter((i: any) => i.name.toLowerCase().includes(searchQuery.toLowerCase()));
+        items = equipmentList.filter((i: EquipmentType) => i.name.toLowerCase().includes(searchQuery.toLowerCase()));
     } else if (currentFolder) {
-        items = equipmentList.filter((i: any) => (i.location || "General") === currentFolder);
+        items = equipmentList.filter((i: EquipmentType) => (i.location || "General") === currentFolder);
     } else {
         return []; // Si no hay búsqueda ni carpeta, no mostramos items sueltos (solo carpetas)
     }
 
     // 2. Ordenar Alfabéticamente (A-Z) para evitar saltos
-    return items.sort((a: any, b: any) => a.name.localeCompare(b.name));
+    return items.sort((a: EquipmentType, b: EquipmentType) => a.name.localeCompare(b.name));
     
   }, [equipmentList, currentFolder, searchQuery]);
 
   // --- HANDLERS ---
 
   const handleStatusChange = (id: string, newStatus: EquipmentStatus) => {
-      updateMutation.mutate({ id, updates: { status: newStatus } });
+      const item = equipmentList.find((entry: EquipmentType) => entry.id === id);
+      if (!item || item.status === newStatus) return;
+      updateMutation.mutate({ id, updates: { status: newStatus } }, {
+        onError: (error) => toast({ title: "Could not update status", description: error.message, variant: "destructive" }),
+      });
   };
 
   const performRenameFolder = async () => {
-    if (!editingFolder || !folderNewName.trim() || folderNewName === editingFolder) {
+    const trimmedName = folderNewName.trim();
+    if (!editingFolder || !trimmedName || trimmedName === editingFolder) {
       setIsRenamingFolder(false); return;
     }
-    const itemsToUpdate = equipmentList.filter((i: any) => (i.location || "General") === editingFolder);
-    for (const item of itemsToUpdate) {
-        await updateMutation.mutateAsync({ id: item.id, updates: { location: folderNewName } });
+    const itemsToUpdate = equipmentList.filter((i: EquipmentType) => (i.location || "General") === editingFolder);
+    setFolderBusy(true);
+    try {
+      for (const item of itemsToUpdate) {
+          await updateMutation.mutateAsync({ id: item.id, updates: { location: trimmedName } });
+      }
+      setIsRenamingFolder(false);
+      setEditingFolder(null);
+      toast({ title: "Area Renamed", description: `${itemsToUpdate.length} equipment moved.` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Request failed";
+      toast({ title: "Could not rename area", description: message, variant: "destructive" });
+    } finally {
+      setFolderBusy(false);
     }
-    setIsRenamingFolder(false);
-    setEditingFolder(null);
-    toast({ title: "Area Renamed", description: `${itemsToUpdate.length} equipment moved.` });
   };
 
   const performDeleteFolder = async () => {
     if (!deletingFolder) return;
-    const itemsToDelete = equipmentList.filter((i: any) => (i.location || "General") === deletingFolder);
-    for (const item of itemsToDelete) {
-        await deleteMutation.mutateAsync(item.id);
+    const itemsToDelete = equipmentList.filter((i: EquipmentType) => (i.location || "General") === deletingFolder);
+    setFolderBusy(true);
+    try {
+      for (const item of itemsToDelete) {
+          await deleteMutation.mutateAsync(item.id);
+      }
+      setDeletingFolder(null);
+      toast({ title: "Area Deleted", description: `Removed area and ${itemsToDelete.length} items.` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Request failed";
+      toast({ title: "Could not delete area", description: message, variant: "destructive" });
+    } finally {
+      setFolderBusy(false);
     }
-    setDeletingFolder(null);
-    toast({ title: "Area Deleted", description: `Removed area and ${itemsToDelete.length} items.` });
   };
 
   const handleOpenAdd = () => {
@@ -109,7 +134,7 @@ export default function Equipment() {
       setIsAdding(true);
   };
 
-  const handleOpenEdit = (item: any) => {
+  const handleOpenEdit = (item: EquipmentType) => {
       setName(item.name);
       setCategory(item.location || "");
       setNotes(item.notes || "");
@@ -117,31 +142,51 @@ export default function Equipment() {
       setIsAdding(true);
   };
 
-  const handleSave = () => {
-      if (!name.trim()) return;
-      const data: any = { name, location: category || "General", notes };
-      
-      if (!editingItem) {
-          data.status = "Working";
-      }
+  const handleSave = (onSaved: () => void) => {
+      const trimmedName = name.trim();
+      if (!trimmedName) return;
+      const location = category.trim() || "General";
+      const onError = (error: Error) => {
+        toast({ title: "Could not save equipment", description: error.message, variant: "destructive" });
+      };
+      const onSuccess = () => {
+        toast({ title: "Equipment saved" });
+        onSaved();
+      };
 
-      if (editingItem) updateMutation.mutate({ id: editingItem.id, updates: data });
-      else createMutation.mutate(data);
-      setIsAdding(false);
+      if (editingItem) {
+          const updates: z.input<typeof equipmentPatchSchema> = {
+            name: trimmedName,
+            location,
+            notes,
+          };
+          updateMutation.mutate({ id: editingItem.id, updates }, { onError, onSuccess });
+      } else {
+          const data: z.input<typeof createEquipmentSchema> = {
+            name: trimmedName,
+            location,
+            notes,
+            status: "Working",
+          };
+          createMutation.mutate(data, { onError, onSuccess });
+      }
   };
 
   const handleDelete = (id: string) => {
-      if (confirm("Delete this equipment?")) deleteMutation.mutate(id);
+      if (!window.confirm("Delete this equipment?")) return;
+      deleteMutation.mutate(id, {
+        onError: (error) => toast({ title: "Could not delete equipment", description: error.message, variant: "destructive" }),
+        onSuccess: () => toast({ title: "Equipment deleted" }),
+      });
   };
 
   const handleSaveNewFolderItem = () => {
      if (!category.trim() || !name.trim()) return;
-     handleSave();
-     setIsCreatingFolder(false);
+     handleSave(() => setIsCreatingFolder(false));
   };
 
   const getFolderAlerts = (folderName: string) => {
-      return equipmentList.filter((i:any) => (i.location || "General") === folderName && i.status !== 'Working').length;
+      return equipmentList.filter((i: EquipmentType) => (i.location || "General") === folderName && i.status !== 'Working').length;
   };
 
   return (
@@ -175,7 +220,7 @@ export default function Equipment() {
           <div className="grid grid-cols-2 gap-4 pb-20">
             {folders.map((folderName: string, idx: number) => {
               const alertCount = getFolderAlerts(folderName);
-              const itemCount = equipmentList.filter((i:any) => (i.location || "General") === folderName).length;
+              const itemCount = equipmentList.filter((i: EquipmentType) => (i.location || "General") === folderName).length;
               return (
                 <motion.div key={folderName} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} className="aspect-square bg-card hover:bg-white/5 rounded-3xl p-4 border border-white/4 flex flex-col items-center justify-center gap-3 relative group shadow-lg">
                     {canEdit && (
@@ -199,7 +244,7 @@ export default function Equipment() {
       {(currentFolder || searchQuery) && (
         <div className="space-y-3 pb-20">
             {/* Nota: He quitado AnimatePresence para evitar saltos raros al reordenar */}
-            {displayedItems.map((item: any) => (
+            {displayedItems.map((item: EquipmentType) => (
                 <motion.div 
                     key={item.id} 
                     // Eliminamos layout animations para que sea sólido como una roca al cambiar estado
@@ -274,7 +319,7 @@ export default function Equipment() {
              {editingItem && <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Area (Folder)</label><Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Area Name" className="bg-black/20 border-white/10" /></div>}
              <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Notes / Issues</label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="bg-black/20 border-white/10 h-20 resize-none" /></div>
           </div>
-          <DialogFooter><Button onClick={handleSave} className="w-full bg-flow-yellow text-black font-bold">Save Changes</Button></DialogFooter>
+          <DialogFooter><Button onClick={() => handleSave(() => setIsAdding(false))} disabled={createMutation.isPending || updateMutation.isPending} className="w-full bg-flow-yellow text-black font-bold">Save Changes</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -285,7 +330,7 @@ export default function Equipment() {
              <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">Area Name</label><Input autoFocus value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Bar, Patio..." className="bg-black/20 border-white/10" /></div>
              <div><label className="text-xs font-bold uppercase text-muted-foreground mb-1 block">First Equipment</label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Coffee Machine" className="bg-black/20 border-white/10" /></div>
           </div>
-          <DialogFooter><Button onClick={handleSaveNewFolderItem} className="w-full bg-flow-yellow text-black font-bold">Create Area</Button></DialogFooter>
+          <DialogFooter><Button onClick={handleSaveNewFolderItem} disabled={createMutation.isPending || updateMutation.isPending} className="w-full bg-flow-yellow text-black font-bold">Create Area</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -293,7 +338,7 @@ export default function Equipment() {
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
           <DialogHeader><DialogTitle>Rename Area</DialogTitle></DialogHeader>
           <div className="py-4"><Input autoFocus value={folderNewName} onChange={(e) => setFolderNewName(e.target.value)} className="bg-black/20 border-white/10"/></div>
-          <DialogFooter><Button onClick={performRenameFolder} className="w-full bg-white text-black font-bold">Update Name</Button></DialogFooter>
+          <DialogFooter><Button onClick={performRenameFolder} disabled={folderBusy} className="w-full bg-white text-black font-bold">Update Name</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -301,7 +346,7 @@ export default function Equipment() {
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6 text-center">
           <DialogHeader><DialogTitle className="text-red-500">Delete Area?</DialogTitle></DialogHeader>
           <p className="mb-4 text-sm text-muted-foreground">This will delete all equipment inside.</p>
-          <DialogFooter><Button onClick={performDeleteFolder} className="w-full bg-red-500 text-white font-bold">Delete All</Button></DialogFooter>
+          <DialogFooter><Button onClick={performDeleteFolder} disabled={folderBusy} className="w-full bg-red-500 text-white font-bold">Delete All</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
