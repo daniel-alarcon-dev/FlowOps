@@ -75,7 +75,7 @@ function TaskColumn({
                   type="button"
                   aria-label={`Add ${title} task`}
                   onClick={onAdd}
-                  className="w-6 h-6 rounded-lg bg-white/5 hover:bg-white/20 flex items-center justify-center text-muted-foreground hover:text-white transition-colors"
+                  className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/20 flex items-center justify-center text-muted-foreground hover:text-white transition-colors"
               >
                   <Plus className="w-4 h-4" />
               </button>
@@ -105,7 +105,7 @@ function TaskColumn({
                   aria-pressed={isCompleted}
                   onClick={() => onToggle(tpl)}
                   className={cn(
-                      "w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors duration-300 z-10",
+                      "w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition-colors duration-300 z-10",
                       isCompleted
                       ? "bg-flow-green border-flow-green text-black"
                       : "border-white/20 text-transparent hover:border-white/40 bg-black/20"
@@ -117,7 +117,7 @@ function TaskColumn({
                <button type="button" onClick={() => onOpen(tpl)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
                <div className="flex-1 min-w-0">
                   <span className={cn(
-                      "text-sm font-medium leading-tight transition-colors block truncate",
+                      "text-sm font-medium leading-tight transition-colors block line-clamp-2 break-words",
                       isCompleted ? "text-white" : "text-white/70"
                   )}>
                       {tpl.text}
@@ -276,7 +276,7 @@ export default function WeeklyTasks() {
           void checksQuery.refetch();
         }}
       >
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-20">
+      <div className="grid grid-cols-1 gap-4 pb-20">
         {([
           { title: "Opening", icon: Sun, color: "text-blue-400", bg: "bg-blue-500/10", templates: openingTemplates, categoryId: "Opening" },
           { title: "Shift", icon: Clock, color: "text-orange-400", bg: "bg-orange-500/10", templates: shiftTemplates, categoryId: "Shift" },
@@ -305,7 +305,7 @@ export default function WeeklyTasks() {
 
       <Dialog open={!!viewingTask} onOpenChange={() => setViewingTask(null)}>
         <DialogContent className="bg-[#1C1C1E] border-white/10 text-white w-[90%] rounded-2xl p-6">
-            <DialogHeader className="flex flex-row items-center justify-between">
+            <DialogHeader className="flex flex-row items-center justify-between pr-8">
                 <DialogTitle className="text-xl">
                     {isEditingMode ? 'Edit Task' : 'Task Details'}
                 </DialogTitle>

@@ -34,7 +34,7 @@ export default function Layout({ children, title, showBack = true, className, ac
         <div className="flex items-center justify-between h-11 max-w-md mx-auto w-full relative">
           
           {/* ZONA IZQUIERDA: ATRÁS O AJUSTES */}
-          <div className="flex items-center w-1/3">
+          <div className="flex items-center flex-1">
             {showBack ? (
               <motion.button
                 type="button"
@@ -59,14 +59,14 @@ export default function Layout({ children, title, showBack = true, className, ac
           </div>
           
           {/* TÍTULO CENTRAL (Se muestra al hacer scroll) */}
-          <div className="w-1/3 flex justify-center">
+          <div className="max-w-[50%] min-w-0 flex justify-center">
              <AnimatePresence>
                {scrolled && title && (
                  <motion.span 
                    initial={{ opacity: 0, y: 10 }}
                    animate={{ opacity: 1, y: 0 }}
                    exit={{ opacity: 0, y: 5 }}
-                   className="font-semibold text-[17px]"
+                   className="font-semibold text-[17px] truncate"
                  >
                    {title}
                  </motion.span>
@@ -75,7 +75,7 @@ export default function Layout({ children, title, showBack = true, className, ac
           </div>
 
           {/* ZONA DERECHA: ACCIONES ESPECÍFICAS (Botón +) */}
-          <div className="w-1/3 flex justify-end">
+          <div className="flex-1 flex justify-end">
             {action}
           </div>
         </div>
@@ -89,12 +89,17 @@ export default function Layout({ children, title, showBack = true, className, ac
           className
         )}
       >
-        <div className={cn("px-5 pt-20 pb-10", !showBack && "pt-16")}>
-          {/* Título Grande (Se oculta al hacer scroll) */}
-          {!scrolled && title && (
+        <div className={cn(
+          "px-5 pb-10",
+          showBack
+            ? "pt-[calc(max(env(safe-area-inset-top),20px)+60px)]"
+            : "pt-[calc(max(env(safe-area-inset-top),20px)+44px)]",
+        )}>
+          {/* Large title stays mounted so scroll does not change layout height */}
+          {title && (
             <motion.h1 
               initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
+              animate={{ opacity: scrolled ? 0 : 1, scale: 1 }}
               className="text-[34px] font-bold tracking-tight mb-6 leading-tight"
             >
               {title}

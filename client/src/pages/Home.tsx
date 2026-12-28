@@ -165,7 +165,7 @@ export default function Home() {
   ];
 
   return (
-    <div className="min-h-screen bg-background p-6 pb-24 flex justify-center">
+    <div className="min-h-screen bg-background px-6 pb-24 flex justify-center safe-area-top">
       <div className="w-full max-w-lg space-y-6">
         
         {/* HEADER */}
