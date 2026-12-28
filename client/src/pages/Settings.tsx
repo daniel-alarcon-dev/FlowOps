@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import Layout from '@/components/Layout';
-import { useStore } from '@/lib/store';
+import { useStore, type User } from '@/lib/store';
 import { useLocation } from 'wouter';
 import { Button } from "@/components/ui/button";
 import { LogOut, Shield, MapPin, Mail, Camera } from 'lucide-react';
@@ -10,7 +10,7 @@ import ProfileAvatar from '@/components/ProfileAvatar';
 import { compressImage } from '@/lib/compress-image';
 
 export default function Settings() {
-  const { currentUser, logout,  } = useStore();
+  const { currentUser, logout, setCurrentUser } = useStore();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -31,9 +31,10 @@ export default function Settings() {
     const file = e.target.files?.[0];
     if (!file || !currentUser) return;
 
-    // Validar tamaño (ej: 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-        toast({ title: "Error", description: "Image too large (Max 5MB)", variant: "destructive" });
+    // Limit the original photo; it is compressed before the upload.
+    if (file.size > 25 * 1024 * 1024) {
+        toast({ title: "Error", description: "Image too large (Max 25MB)", variant: "destructive" });
+        if (fileInputRef.current) fileInputRef.current.value = '';
         return;
     }
 
@@ -58,12 +59,10 @@ export default function Settings() {
 
         if (!res.ok) throw new Error("Upload failed");
         
-        const data = await res.json();
+        const data = (await res.json()) as { user: User };
+        setCurrentUser(data.user);
         
-        toast({ title: "Success", description: "Profile photo updated. Reloading..." });
-// Recargamos la página para que se vea la foto nueva en todas partes
-setTimeout(() => window.location.reload(), 1000);
-
+        toast({ title: "Success", description: "Profile photo updated." });
     } catch (error) {
         console.error("Error uploading avatar:", error);
         toast({ title: "Error", description: "Failed to upload photo.", variant: "destructive" });

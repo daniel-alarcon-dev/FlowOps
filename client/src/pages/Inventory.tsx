@@ -7,6 +7,7 @@ import type { Inventory as InventoryType } from '@shared/schema';
 import { canDeleteInventory, canEditOperations, isUnit, UNITS, type Unit } from '@shared/access';
 import { WASTE_REASONS, type WasteReason } from '@shared/inventory';
 import { cn } from '@/lib/utils';
+import { formatMoney, formatQuantity } from '@/lib/format';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2, Folder, ChevronLeft, Package, FolderPlus, Edit2, Search, X, FolderOpen, Link as LinkIcon, ImageOff } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -363,9 +364,9 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                         <h3 className="font-bold text-[19px] text-white truncate max-w-[150px]">{item.name}</h3>
                         {searchQuery && item.category && <span className="text-[10px] text-muted-foreground block">in {item.category}</span>}
                         <div className="flex gap-2 mt-2">
-                        <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-white font-bold border border-white/5">📊 {item.quantity} {item.unit}</span>
+                        <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-white font-bold border border-white/5">📊 {formatQuantity(item.quantity)} {item.unit}</span>
                         <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-white/80 font-bold border border-white/5">Min {item.minStock ?? 0}</span>
-                        {(item.costPerUnit || 0) > 0 && <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-flow-green font-bold border border-white/5">💰 {item.costPerUnit}$</span>}
+                        {(item.costPerUnit || 0) > 0 && <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-flow-green font-bold border border-white/5">💰 {formatMoney(item.costPerUnit)}</span>}
                         </div>
                     </div>
                     </div>

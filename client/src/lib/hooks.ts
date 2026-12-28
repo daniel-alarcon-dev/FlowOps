@@ -347,7 +347,8 @@ export function useChat() {
     queryFn: ({ pageParam }) => api.chat.getPage(pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) =>
-      lastPage.length === LIST_PAGE_SIZE ? lastPage[0]?.id : undefined,
+      // Live messages are appended to the newest page, so it can grow past the page size.
+      lastPage.length >= LIST_PAGE_SIZE ? lastPage[0]?.id : undefined,
   });
 }
 
@@ -361,20 +362,38 @@ export function useChatStream(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
+    let source: EventSource | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const source = new EventSource('/api/chat/stream', { withCredentials: true });
-    source.addEventListener('message', (event) => {
-      try {
-        const message = JSON.parse(event.data) as ChatMessage;
-        queryClient.setQueryData<InfiniteData<ChatMessage[]>>(['chat'], (current) =>
-          appendChatMessage(current, message),
-        );
-      } catch {
-        // Ignore a malformed event and keep the stream open.
-      }
-    });
+    const connect = () => {
+      source = new EventSource('/api/chat/stream', { withCredentials: true });
+      source.addEventListener('open', () => {
+        // Recover messages sent while the stream was down.
+        void queryClient.invalidateQueries({ queryKey: ['chat'] });
+      });
+      source.addEventListener('message', (event) => {
+        try {
+          const message = JSON.parse(event.data) as ChatMessage;
+          queryClient.setQueryData<InfiniteData<ChatMessage[]>>(['chat'], (current) =>
+            appendChatMessage(current, message),
+          );
+        } catch {
+          // Ignore a malformed event and keep the stream open.
+        }
+      });
+      source.addEventListener('error', () => {
+        // The browser retries on its own unless the server rejected the stream (e.g. a 502).
+        if (source?.readyState !== EventSource.CLOSED) return;
+        void api.auth.me().catch(() => undefined); // a 401 redirects to login
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(connect, 5_000);
+      });
+    };
+
+    connect();
     return () => {
-      source.close();
+      clearTimeout(retryTimer);
+      source?.close();
     };
   }, [enabled, queryClient]);
 }
@@ -550,6 +569,7 @@ export function useCreateSale() {
         credentials: 'include',
         body: JSON.stringify(saleData)
       });
+      if (res.status === 401) window.dispatchEvent(new Event("flowops:unauthorized"));
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.message || 'Failed to create sale');
@@ -560,6 +580,7 @@ export function useCreateSale() {
       queryClient.invalidateQueries({ queryKey: ['sales'] });
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-logs'] });
+      queryClient.invalidateQueries({ queryKey: ['timeline'] });
     },
   });
 }

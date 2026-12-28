@@ -83,7 +83,7 @@ function Router() {
         </Route>
 
         <Route path="/employees">
-          {() => assignableRoles(currentUser ?? undefined).length > 0
+          {() => !currentUser || assignableRoles(currentUser).length > 0
             ? <PrivateRoute component={Employees} categoryColor="#E91E63" />
             : <Forbidden />
           }
@@ -121,9 +121,8 @@ function App() {
       .then((user) => {
         if (!cancelled) setCurrentUser(user);
       })
-      .catch(() => {
-        if (!cancelled) setCurrentUser(null);
-      });
+      // Keep the session on network or server errors. A 401 is handled by "flowops:unauthorized".
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };

@@ -33,13 +33,13 @@ export default function Timeline() {
         {timeline.map((event: TimelineEvent, i: number) => {
           // CORREGIDO: event.timestamp ya es un Date, no usamos parseISO
           const date = event.timestamp; 
-          const timeStr = format(date, 'h:mm a');
+          const timeStr = format(date, 'MMM d, h:mm a');
           
           return (
             <motion.div 
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: i * 0.05 }}
+              transition={{ delay: Math.min(i, 8) * 0.05 }}
               key={event.id} 
               className="relative pl-10"
             >
