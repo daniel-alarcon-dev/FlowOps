@@ -311,7 +311,7 @@ export default function Menu() {
               <button type="button" aria-expanded={expandedItems.includes(dish.id)} onClick={() => toggleExpand(dish.id)} className="flex items-center justify-between w-full text-left">
               <div className={cn("flex items-center gap-4 min-w-0", mayManageMenu && "pr-20")}>
                 <div className="w-12 h-12 bg-white/5 rounded-2xl flex items-center justify-center text-flow-green shrink-0"><Utensils className="w-6 h-6" /></div>
-                <div className="min-w-0"><h3 className="text-lg font-bold text-white line-clamp-2 break-words">{dish.name}</h3>{!currentFolder && <span className="text-xs font-bold text-muted-foreground bg-white/5 px-2 py-0.5 rounded">Uncategorized</span>}</div>
+                <div className="min-w-0"><h3 className="text-lg font-bold text-white line-clamp-2 wrap-break-word">{dish.name}</h3>{!currentFolder && <span className="text-xs font-bold text-muted-foreground bg-white/5 px-2 py-0.5 rounded">Uncategorized</span>}</div>
               </div>
               <motion.div animate={{ rotate: expandedItems.includes(dish.id) ? 180 : 0 }}><ChevronDown className="w-5 h-5 text-muted-foreground" /></motion.div>
               </button>

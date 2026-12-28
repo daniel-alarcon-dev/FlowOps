@@ -268,7 +268,7 @@ export default function Equipment() {
                         </div>
                         
                         <div className="flex-1 min-w-0 pt-0.5">
-                            <h3 className="font-bold text-white text-base line-clamp-2 break-words">{item.name}</h3>
+                            <h3 className="font-bold text-white text-base line-clamp-2 wrap-break-word">{item.name}</h3>
                             {item.notes && <p className="text-xs text-muted-foreground mt-1 line-clamp-2 italic">"{item.notes}"</p>}
                         </div>
 

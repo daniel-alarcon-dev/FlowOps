@@ -421,7 +421,7 @@ export default function Inventory({ categoryColor = '#4CAF50' }: { categoryColor
                     </div>
                     
                     <div className="min-w-0">
-                        <h3 className="font-bold text-[19px] text-white line-clamp-2 break-words">{item.name}</h3>
+                        <h3 className="font-bold text-[19px] text-white line-clamp-2 wrap-break-word">{item.name}</h3>
                         {searchQuery && item.category && <span className="text-[10px] text-muted-foreground block">in {item.category}</span>}
                         <div className="flex flex-wrap gap-2 mt-2">
                         <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-white font-bold border border-white/5">📊 {formatQuantity(item.quantity)} {item.unit}</span>

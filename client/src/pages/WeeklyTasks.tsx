@@ -117,7 +117,7 @@ function TaskColumn({
                <button type="button" onClick={() => onOpen(tpl)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
                <div className="flex-1 min-w-0">
                   <span className={cn(
-                      "text-sm font-medium leading-tight transition-colors block line-clamp-2 break-words",
+                      "text-sm font-medium leading-tight transition-colors block line-clamp-2 wrap-break-word",
                       isCompleted ? "text-white" : "text-white/70"
                   )}>
                       {tpl.text}

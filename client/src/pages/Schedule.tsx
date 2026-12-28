@@ -344,7 +344,7 @@ export default function Schedule({ categoryColor = '#3B82F6' }: { categoryColor?
                                 </div>
 
                                 <div className="flex-1 min-w-0">
-                                    <span className={cn("text-sm font-medium block line-clamp-2 break-words", t.completed && !isEvent && "line-through text-muted-foreground")}>{t.text}</span>
+                                    <span className={cn("text-sm font-medium block line-clamp-2 wrap-break-word", t.completed && !isEvent && "line-through text-muted-foreground")}>{t.text}</span>
                                     {t.assignedTo && t.assignedTo !== 'Team' && (
                                         <div className="flex items-center gap-1 mt-0.5">
                                             <User className="w-3 h-3 text-muted-foreground" />
